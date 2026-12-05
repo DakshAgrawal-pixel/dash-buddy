@@ -1,0 +1,19 @@
+{
+  "Dash Buddy online. Drive nicely.": "voice/startup.mp3",
+  "Aaaah! Where is the fire?!": "voice/accel-1.mp3",
+  "Whoa! Warn me before you launch!": "voice/accel-2.mp3",
+  "Too fast! Too fast!": "voice/accel-3.mp3",
+  "Brakes! Brakes! Aaaah!": "voice/brake-1.mp3",
+  "Whoa! Easy on the pedal!": "voice/brake-2.mp3",
+  "I almost left my face behind!": "voice/brake-3.mp3",
+  "What are you doing?!": "voice/turn-1.mp3",
+  "What the hell, man!": "voice/turn-2.mp3",
+  "Bro, this is not a race track!": "voice/turn-3.mp3",
+  "Easy! I am getting dizzy!": "voice/turn-4.mp3",
+  "Oh, this one slaps.": "voice/vibe-1.mp3",
+  "Cool shades, cooler beat.": "voice/vibe-2.mp3",
+  "Stars in my eyes.": "voice/vibe-3.mp3",
+  "Feel that low end.": "voice/vibe-4.mp3",
+  "Winking at the bass.": "voice/vibe-5.mp3",
+  "Look at those levels!": "voice/vibe-6.mp3"
+}
