@@ -90,7 +90,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
 <div class="wrap">
   <header>
     <h1>Dash Buddy</h1>
-    <span class="sub">v10 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
+    <span class="sub">v11 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
   </header>
 
   <div class="cols">
@@ -203,6 +203,10 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
           <input id="sHard" type="range" min="0.2" max="0.6" step="0.01" value="0.30"><small>Past this, he screams.</small></div>
         <div class="slider"><label for="sTurn">Sharp turn</label><output id="oTurn">0.28 g</output>
           <input id="sTurn" type="range" min="0.2" max="0.6" step="0.01" value="0.28"><small>Past this sideways, he complains.</small></div>
+        <div class="slider"><label for="sBump">Bump / pothole</label><output id="oBump">0.40 g</output>
+          <input id="sBump" type="range" min="0.2" max="0.9" step="0.01" value="0.40"><small>A quick up-and-down jolt bigger than this counts as a bump. Raise it if he shouts "pothole" on smooth roads.</small></div>
+        <div class="slider"><label for="sGap">Quiet time during music</label><output id="oGap">75 s</output>
+          <input id="sGap" type="range" min="20" max="240" step="5" value="75"><small>Shortest gap between his comments while music plays. Reactions to braking and turns are never held back.</small></div>
         <canvas id="strip" aria-label="Last ten seconds of acceleration and lateral force"></canvas>
         <div class="legend">
           <span><i style="background:var(--accent)"></i>accel / brake</span>
@@ -227,10 +231,10 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
 (() => {
   const $ = s => document.querySelector(s);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  const cfg = { calm: .12, hard: .30, turn: .28 };
+  const cfg = { calm: .12, hard: .30, turn: .28, bump: .40, gap: 75 };
   const HOLD = 1400, COOL = 2600, RANGE = .8;
   const S = { vz: 0, tvz: 0, ax: 0, ay: 0, tax: 0, tay: 0, mood: 'idle', until: 0, cool: 0, scen: null, drag: false, sound: false };
-  const M = { prevB: 0, n: 0, bass: 0, loud: 0, beats: [], last: 0, pulse: 0, active: false, vibe: false, hist: [], src: 'none' };
+  const M = { hornAt: -1e9, hornNew: false, toneSince: 0, music: false, musicUntil: 0, regSince: 0, floor: null, prevB: 0, n: 0, bass: 0, loud: 0, beats: [], last: 0, pulse: 0, active: false, vibe: false, hist: [], src: 'none' };
   let dpr = 1, frameN = 0, prevMood = 'idle', lastVibeLog = 0, bubbleUntil = 0;
 
   /* ---------- scenarios (g-force over time) ---------- */
@@ -298,9 +302,29 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   function pickLine(pool) {
     let a = typeof pool === 'string' ? [pool] : (pool || []);
     if (!a.length) return null;
+    const orig = a;
+    { const ok = a.filter(ctxOK); if (!ok.length) return null; a = ok; } /* drop lines about music or horns unless that is happening */
     if (isClipVoice($('#voiceSel').value)) { const rec = a.filter(t => clipFor(t)); if (rec.length) a = rec; }
-    return a[Math.floor(Math.random() * a.length)];
+    if (a.length === 1) return a[0];
+    /* shuffle bag: every line plays once before any repeats, and never the same line twice in a row */
+    let st = BAGS.get(orig);
+    const key = a.join('\u0001');
+    if (!st || st.key !== key) { st = { key, bag: [], last: st ? st.last : null }; BAGS.set(orig, st); }
+    if (!st.bag.length) {
+      st.bag = a.slice();
+      for (let i = st.bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [st.bag[i], st.bag[j]] = [st.bag[j], st.bag[i]]; }
+      if (st.bag[st.bag.length - 1] === st.last) st.bag.unshift(st.bag.pop());
+    }
+    st.last = st.bag.pop();
+    return st.last;
   }
+  const BAGS = new WeakMap();
+  /* lines tied to something Buddy must actually hear first */
+  const CTX = [
+    { re: /honk|horn|हॉर्न/i, on: () => performance.now() - M.hornAt < 10000 },
+    { re: /playlist|music|song|singing|beat|bass|gaan|gaana|gaane|गान|बीट|बेस|प्लेलिस्ट/i, on: () => M.music }
+  ];
+  function ctxOK(t) { const sp = (typeof SPEAK !== 'undefined' && SPEAK[t]) || ''; return CTX.every(c => !(c.re.test(t) || c.re.test(sp)) || c.on()); }
   function voiceLine(text, delay) {
     const b = clipFor(text);
     if (!b || !actx) return false;
@@ -383,6 +407,9 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     return SYNTH_LEN[kind];
   }
 
+  let lastChat = -1e9; /* last time he spoke on his own (not a reaction) */
+  const CHAT_GAP = 20000;
+  function chatOK(now) { return now - lastChat > (M.music ? cfg.gap * 1000 : CHAT_GAP); }
   function say(text, kind, fxKind) {
     $('#bubble').textContent = text; bubbleUntil = performance.now() + 2600;
     if (!S.sound) return;
@@ -580,7 +607,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     high:   { ratio: 1.06, floor: .09, gap: 170, vibe: 3 }
   };
   function analyse(now) {
-    if (!analyser || M.src === 'none') { M.bass *= .9; M.loud *= .9; M.pulse *= .9; M.active = false; M.vibe = false; M.beats = []; M.hist = []; return; }
+    if (!analyser || M.src === 'none') { M.bass *= .9; M.loud *= .9; M.pulse *= .9; M.active = false; M.vibe = false; M.music = false; M.musicUntil = 0; M.regSince = 0; M.beats = []; M.hist = []; return; }
     analyser.getByteFrequencyData(fdata);
     let b = 0; for (let i = 1; i <= 6; i++) b += fdata[i]; b /= 6 * 255;
     let l = 0; for (let i = 1; i <= 150; i++) l += fdata[i]; l /= 150 * 255;
@@ -588,15 +615,47 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     M.hist.push(b); if (M.hist.length > 45) M.hist.shift();
     const avg = M.hist.reduce((a, c) => a + c, 0) / M.hist.length;
     const BS = BEAT[$('#beatSel').value] || BEAT.high;
-    if (b > avg * BS.ratio && b > BS.floor && b > M.prevB && now - M.last > BS.gap) {
+    /* his own voice coming back through the mic is not a beat */
+    const speaking = now < voiceBusy + 300;
+    if (!speaking && b > avg * BS.ratio && b > BS.floor && b > M.prevB && now - M.last > BS.gap) {
       M.beats.push(now); M.last = now; M.n++;
       M.pulse = Math.max(M.pulse, clamp((b - avg) / (avg * .35 + .04), .55, 1));
     }
     M.prevB = b;
-    M.beats = M.beats.filter(t => now - t < 5000);
+    /* horn (mic only): a loud steady tone around 300-700 Hz, much stronger than the bins around it, with a
+       harmonic at twice the pitch, held for 0.35 s or more. Music beats are short; engine rumble is lower. */
+    if (M.src === 'microphone' && !speaking) {
+      const hz = actx.sampleRate / analyser.fftSize, lo = Math.round(300 / hz), hi = Math.round(700 / hz);
+      let pk = lo; for (let i = lo; i <= hi; i++) if (fdata[i] > fdata[pk]) pk = i;
+      let around = 0, n = 0; for (let i = pk - 8; i <= pk + 8; i++) if (Math.abs(i - pk) > 2) { around += fdata[i]; n++; }
+      around /= n;
+      const h2 = Math.max(fdata[pk * 2 - 1], fdata[pk * 2], fdata[pk * 2 + 1]);
+      const tonal = fdata[pk] > 150 && fdata[pk] > around * 1.4 + 10 && h2 > around * 1.2;
+      if (tonal) { if (!M.toneSince) M.toneSince = now; } else M.toneSince = 0;
+      if (M.toneSince && now - M.toneSince > 350 && now - M.hornAt > 3000) { M.hornAt = now; M.hornNew = true; log('Horn heard.'); }
+    }
+    M.beats = M.beats.filter(t => now - t < 6000);
     M.pulse *= .86;
     M.active = l > .025;
-    M.vibe = M.beats.length >= BS.vibe;
+    /* is music really playing? Road and engine noise make loud, random thumps; music makes beats on a steady
+       grid. Need: loud enough above the noise floor, 5+ beats in 6 s, and 75% of the gaps fitting one tempo,
+       holding for 3 s. Then music counts as on, and stays on for 4 s after it stops looking like music. */
+    M.floor = M.floor == null ? l : M.floor + (l - M.floor) * (l < M.floor ? .05 : .0008);
+    M.loudS = (M.loudS || 0) + (l - (M.loudS || 0)) * .03; /* about half a second of smoothing: gaps between hits don't count */
+    const loudEnough = M.loudS > M.floor * 1.3 + .01;
+    let regular = false;
+    if (M.beats.length >= 5) {
+      const iv = []; for (let i = 1; i < M.beats.length; i++) iv.push(M.beats[i] - M.beats[i - 1]);
+      for (const cand of iv) for (let k = 1; k <= 4 && !regular; k++) {
+        const g = cand / k; if (g < 250 || g > 750) continue;
+        const fit = iv.filter(x => { const q = Math.round(x / g); return q >= 1 && q <= 4 && Math.abs(x - q * g) < 55; }).length;
+        if (fit / iv.length >= .75) regular = true;
+      }
+    }
+    if (regular && loudEnough) { if (!M.regSince) M.regSince = now; } else M.regSince = 0;
+    if (M.regSince && now - M.regSince > 3000) M.musicUntil = now + 4000;
+    M.music = now < M.musicUntil;
+    M.vibe = M.music && M.beats.filter(t => now - t < 5000).length >= BS.vibe;
   }
 
   /* ---------- behaviour (this block ports to C++) ---------- */
@@ -613,9 +672,9 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     while (ul.children.length > 8) ul.lastChild.remove();
   }
   const BLINES = { happy: 'Ooh, music!', sleepy: 'Yawn... so sleepy.', curious: 'Ooh, where are we going?', relieved: 'Phew. Still in one piece.', dizzy: 'Everything is spinning...', surprised: 'Whoa, bump!', unease: null, idle: 'Waiting for the road.' };
-  let lastActive = 0, spikeT = 0, moodLine = null, lastMoodTalk = 0; const turnTimes = [];
+  let vzBase = 0, bumpCool = 0, lastActive = 0, spikeT = 0, moodLine = null, lastMoodTalk = 0; const turnTimes = [];
   /* moods that speak when they start, and the least gap (ms) between two of them */
-  const TALKY = { surprised: 4000, relieved: 8000, dizzy: 8000, curious: 25000, happy: 25000, sleepy: 60000 };
+  const TALKY = { surprised: 30000, relieved: 8000, dizzy: 8000, curious: 25000, happy: 25000, sleepy: 60000 };
   function react(kind, now) {
     S.mood = kind; S.until = now + HOLD; S.cool = now + COOL; lastActive = now;
     if (kind === 'angry') {
@@ -637,39 +696,47 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       if (lat > cfg.turn && lat > lon * .8) react('angry', now);
       else if (lon > cfg.hard) react('scared', now);
     }
-    /* a short sharp jolt (speed bump, pothole) that ends quickly: surprised */
-    if (lon > cfg.calm * 1.5) { if (!spikeT) spikeT = now; }
-    else if (spikeT) {
-      if (now - spikeT < 450 && now > S.until && S.mood !== 'scared') { S.mood = 'surprised'; S.until = now + 1000; S.after = null; lastActive = now; }
-      spikeT = 0;
+    /* bump / pothole: only a quick up-and-down jolt counts. The slow part of the vertical signal (tilt of the
+       mount mixing in steady acceleration or braking) is removed first, and bumps have their own cooldown. */
+    vzBase += (S.vz - vzBase) * .06;
+    const vjolt = S.vz - vzBase;
+    if (Math.abs(vjolt) > cfg.bump && now > bumpCool && now > S.until && lon < cfg.hard) {
+      bumpCool = now + 4000;
+      S.mood = 'surprised'; S.until = now + 1000; S.after = null; lastActive = now;
+      log('Bump! ' + Math.abs(vjolt).toFixed(2) + ' g jolt.');
     }
-    /* a jolt up or down (speed bump, pothole): surprised */
-    if (Math.abs(S.vz) > .3 && now > S.until) { S.mood = 'surprised'; S.until = now + 1000; S.after = null; lastActive = now; log('Bump! ' + Math.abs(S.vz).toFixed(2) + ' g up/down.'); }
     const mag = Math.hypot(S.ax, S.ay);
     if (mag > cfg.calm || M.active) lastActive = now;
     if (now > S.until) {
       if (S.after && now < S.after.until && mag < cfg.calm) S.mood = S.after.mood;
       else if (mag > cfg.calm) S.mood = lat > lon ? 'curious' : 'unease';
       else if (M.vibe) S.mood = 'vibe';
-      else if (M.active && M.beats.length >= 1) S.mood = 'happy';
+      else if (M.music) S.mood = 'happy';
       else if (now - lastActive > 40000) S.mood = 'sleepy';
       else S.mood = 'idle';
     }
     if (S.mood !== prevMood) moodLine = S.mood === 'vibe' ? pickLine(Lx().vlines) : pickLine(Lx().blines[S.mood]);
-    if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx) { lastVibeTalk = now; say(moodLine, 'idle', 'vibe'); } }
+    if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx && chatOK(now)) { lastVibeTalk = now; lastChat = now; say(moodLine, 'idle', 'vibe'); } }
     /* expressions talk too, in the same voice, but not on every flicker */
-    else if (S.mood !== prevMood && TALKY[S.mood] && moodLine && S.sound && actx && now > voiceBusy && now - lastMoodTalk > TALKY[S.mood]) {
-      lastMoodTalk = now; say(moodLine, 'idle');
+    else if (S.mood !== prevMood && TALKY[S.mood] && moodLine && S.sound && actx && now > voiceBusy && now - lastMoodTalk > TALKY[S.mood] && chatOK(now)) {
+      lastMoodTalk = now; lastChat = now; say(moodLine, 'idle');
     }
-    if ($('#sassChk').checked && now > bubbleUntil && now > voiceBusy && now - lastSass > 45000 && now - lastActive < 40000 &&
+    if (M.hornNew) {
+      M.hornNew = false;
+      if ($('#sassChk').checked && now > voiceBusy && now - lastChat > CHAT_GAP) {
+        const hp = SASS[lang()].filter(t => CTX[0].re.test(t) || CTX[0].re.test(SPEAK[t] || ''));
+        const t = pickLine(hp); if (t) { lastSass = now; lastChat = now; say(t, 'idle'); log('Sassy: ' + t); }
+      }
+    }
+    if ($('#sassChk').checked && now > bubbleUntil && now > voiceBusy && now - lastSass > 45000 && now - lastActive < 40000 && chatOK(now) &&
         (S.mood === 'idle' || S.mood === 'happy' || S.mood === 'curious')) {
-      lastSass = now; const pool = SASS[lang()];
-      say(pickLine(pool), 'idle'); log('Sassy: ' + $('#bubble').textContent);
+      lastSass = now; lastChat = now; const pool = SASS[lang()];
+      const t = pickLine(pool); if (t) { say(t, 'idle'); log('Sassy: ' + t); }
     }
     if (now > bubbleUntil) {
       /* talk over the music now and then, with a new line */
-      if (S.mood === 'vibe' && S.sound && actx && now - lastVibeTalk > 20000 && now > voiceBusy) {
-        lastVibeTalk = now; moodLine = pickLine(Lx().vlines); say(moodLine, 'idle');
+      if (S.mood === 'vibe' && S.sound && actx && now - lastVibeTalk > cfg.gap * 1000 && chatOK(now) && now > voiceBusy) {
+        lastVibeTalk = now; lastChat = now; moodLine = pickLine(Lx().vlines); say(moodLine, 'idle');
       } else if (moodLine && $('#bubble').textContent !== moodLine) $('#bubble').textContent = moodLine;
     }
     prevMood = S.mood;
@@ -721,7 +788,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   function drawFace(now) {
     const c = faceC; fit(c); const g = c.getContext('2d'); const W0 = c.width, H0 = c.height;
     /* draw in a 16:10 box centred on whatever screen shape we get (full screen phones are wider) */
-    const W = Math.min(W0, H0 * 1.6), H = W / 1.6, OX = (W0 - W) / 2, OY = (H0 - H) / 2;
+    const W = Math.min(W0, H0 * 1.6) * .86, H = W / 1.6, /* 14% margin so brows, mouth and swings never clip */ OX = (W0 - W) / 2, OY = (H0 - H) / 2;
     const tg = T[S.mood];
     if (S.mood === 'vibe') tg.col = VPAL[Math.floor(M.n / 4) % VPAL.length];
     for (const k of ['h', 'slant', 'pupil', 'curve', 'open', 'arc', 'shake', 'spiral', 'by', 'bt', 'ba', 'bs']) P[k] += (tg[k] - P[k]) * .16;
@@ -741,7 +808,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#070b12'; g.fillRect(0, 0, W0, H0);
     g.translate(OX, OY);
     const lat = clamp(S.ay, -1, 1), lon = clamp(S.ax, -1, 1);
-    spring(head, 'x', clamp(-lat * .55, -.18, .18)); spring(head, 'y', clamp(-lon * .3, -.12, .12)); spring(head, 'r', clamp(-lat * .3, -.2, .2));
+    spring(head, 'x', clamp(-lat * .55, -.18, .18)); spring(head, 'y', clamp(-lon * .25, -.07, .07)); spring(head, 'r', clamp(-lat * .3, -.2, .2));
     g.translate(W / 2 + head.x * W, H / 2 + head.y * H); g.rotate(head.r); g.translate(-W / 2, -H / 2);
     if (S.mood === 'vibe') { drawVibe(g, W, H, now); return; }
     g.save();
@@ -989,6 +1056,8 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     const el = $(id), o = $(out);
     el.addEventListener('input', () => { cfg[key] = parseFloat(el.value); o.textContent = cfg[key].toFixed(2) + ' g'; $('#cfgOut').textContent = cfgText(); });
   }
+  $('#sBump').addEventListener('input', e => { cfg.bump = parseFloat(e.target.value); $('#oBump').textContent = cfg.bump.toFixed(2) + ' g'; });
+  $('#sGap').addEventListener('input', e => { cfg.gap = parseFloat(e.target.value); $('#oGap').textContent = cfg.gap + ' s'; });
   bindSlider('#sCalm', '#oCalm', 'calm'); bindSlider('#sHard', '#oHard', 'hard'); bindSlider('#sTurn', '#oTurn', 'turn');
   $('#cfgOut').textContent = cfgText();
   $('#copyBtn').addEventListener('click', () => {
@@ -1080,7 +1149,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => faceC.addEventListener(ev, () => clearTimeout(pressT)));
 
   /* ---------- remember settings between visits ---------- */
-  const KEEP = ['#swearChk', '#sassChk', '#langSel', '#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel', '#robotFx'];
+  const KEEP = ['#sBump', '#sGap', '#swearChk', '#sassChk', '#langSel', '#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel', '#robotFx'];
   try {
     const saved = JSON.parse(localStorage.getItem('dashBuddy') || '{}');
     KEEP.forEach(id => {
