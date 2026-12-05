@@ -17,3 +17,15 @@ asetrate=44100*1.4,aresample=44100,atempo=0.82,aecho=0.8:0.6:6|11:0.35|0.25,acru
 ```
 
 To change a line's words, record a new clip, put it in `voice/` and update `lines.json` and the line text in `index.html` together.
+
+## Recorded voice packs (v9)
+`voices/<voice>/` holds 15 ElevenLabs voices (model eleven_flash_v2_5), listed in `voices.json`:
+`voices` is the menu, `lines` maps each line's exact text in `index.html` to its clip, and `borrow` names the voices
+used for lines the chosen voice did not record (Swearing: reyaansh, niharika; Sassy: aura).
+
+- `en-NN` English and `hd-NN` Hindi (spoken from Devanagari) reaction lines: startup, accel 1-3, brake 1-3, turn 1-4.
+- `swear-en`, `swear-hd`, `sass-en`, `sass-hd`: Swearing and Sassy lines, same order as SWEAR and SASS in `index.html`.
+- Hinglish shows Roman captions and plays the Hindi clip (the SPEAK table in `index.html` pairs them).
+- Lines with no clip (music and mood lines) use the browser voice: an English voice for English, a Hindi voice reading Devanagari otherwise.
+
+To change a line, record it again, replace the clip and update the text in both `index.html` and `voices.json`.
