@@ -90,7 +90,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
 <div class="wrap">
   <header>
     <h1>Dash Buddy</h1>
-    <span class="sub">v8 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
+    <span class="sub">v9 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
   </header>
 
   <div class="cols">
@@ -104,14 +104,19 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
         <div class="row" style="margin-top:12px">
           <button id="soundBtn" aria-pressed="false">Sound: off</button>
           <select id="voiceSel" aria-label="Robot voice">
-            <option value="robot" selected>Voice: cartoon robot</option>
-            <option value="speech">Voice: browser speech</option>
-            <option value="none">Voice: effects only</option>
+            <optgroup label="Recorded voices" id="voiceGroup"></optgroup>
+            <optgroup label="Other">
+              <option value="classic">Voice: classic robot (English only)</option>
+              <option value="speech">Voice: browser speech</option>
+              <option value="none">Voice: effects only</option>
+            </optgroup>
           </select>
           <select id="langSel" aria-label="Language">
             <option value="en" selected>Language: English</option>
+            <option value="hd">Language: Hindi</option>
             <option value="hi">Language: Hinglish</option>
           </select>
+          <label><input type="checkbox" id="robotFx"> Robot pitch</label>
           <label class="btn">Load my clips<input id="clipFiles" type="file" accept="audio/*" multiple></label>
           <button id="testBtn">Test sounds</button>
         </div>
@@ -282,14 +287,24 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   const CLIP_KINDS = ['startup', 'brake', 'accel', 'turn', 'vibe'];
   const clips = { startup: [], brake: [], accel: [], turn: [], vibe: [] };
   let fxBus, voiceBusy = 0, lastVibeTalk = 0;
-  const lineVoice = {}; /* spoken line text -> decoded recorded voice clip */
+  /* recorded voices: voiceBufs[voice][line text] = decoded clip. Hinglish captions play the Hindi recording. */
+  const voiceBufs = {};
+  const isClipVoice = v => v !== 'speech' && v !== 'none';
+  function clipFor(text) {
+    const v = $('#voiceSel').value, t = SPEAK[text] || text;
+    if (voiceBufs[v] && voiceBufs[v][t]) return voiceBufs[v][t];
+    /* a line this voice did not record (swearing, sassy): borrow a voice that did */
+    for (const id of (voiceMan && voiceMan.borrow) || []) if (voiceBufs[id] && voiceBufs[id][t]) return voiceBufs[id][t];
+    return null;
+  }
   function voiceLine(text, delay) {
-    const b = lineVoice[text];
+    const b = clipFor(text);
     if (!b || !actx) return false;
     const src = actx.createBufferSource(), g = actx.createGain();
-    src.buffer = b; g.gain.value = 1.1; src.connect(g); g.connect(master);
+    const rate = $('#robotFx').checked ? 1.18 : 1;
+    src.buffer = b; src.playbackRate.value = rate; g.gain.value = 1.1; src.connect(g); g.connect(master);
     src.start(actx.currentTime + delay);
-    voiceBusy = performance.now() + (delay + b.duration) * 1000;
+    voiceBusy = performance.now() + (delay + b.duration / rate) * 1000;
     return true;
   }
 
@@ -372,19 +387,21 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     const len = fxKind ? playFx(fxKind) : 0;
     if (len < 0) return; /* a recorded clip carries the voice */
     const mode = $('#voiceSel').value;
-    if (mode === 'robot' && voiceLine(text, len + .05)) return;
-    /* cartoon robot falls back to browser speech for a line that has no clip */
-    if ((mode === 'speech' || mode === 'robot') && 'speechSynthesis' in window) {
+    if (isClipVoice(mode) && voiceLine(text, len + .05)) return;
+    /* a recorded voice falls back to browser speech for a line that has no clip */
+    if (mode !== 'none' && 'speechSynthesis' in window) {
       setTimeout(() => {
         try {
           speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(text);
-          u.pitch = kind === 'angry' ? .8 : 1.7; u.rate = kind === 'angry' ? 1.05 : 1.25;
-          if ($('#langSel').value === 'hi') {
-            const vs = speechSynthesis.getVoices();
-            const v = vs.find(x => /^hi[-_]IN/i.test(x.lang)) || vs.find(x => /^en[-_]IN/i.test(x.lang));
-            u.lang = v ? v.lang : 'hi-IN'; if (v) u.voice = v; u.rate = Math.min(u.rate, 1.1);
-          }
+          /* Hindi and Hinglish are spoken from Devanagari by a Hindi voice; English by an English voice */
+          const hindi = lang() !== 'en';
+          const u = new SpeechSynthesisUtterance(hindi ? (SPEAK[text] || text) : text);
+          u.pitch = kind === 'angry' ? .8 : 1.5; u.rate = kind === 'angry' ? 1.05 : 1.15;
+          const vs = speechSynthesis.getVoices();
+          const v = hindi ? vs.find(x => /^hi[-_]IN/i.test(x.lang))
+            : (vs.find(x => /^en[-_]US/i.test(x.lang) && x.localService) || vs.find(x => /^en[-_](US|GB)/i.test(x.lang)) || vs.find(x => /^en/i.test(x.lang) && !/IN/i.test(x.lang)));
+          u.lang = hindi ? 'hi-IN' : 'en-US'; if (v) { u.voice = v; u.lang = v.lang; }
+          if (hindi) u.rate = Math.min(u.rate, 1.05);
           speechSynthesis.speak(u);
         } catch (e) { /* speech not available in this view */ }
       }, len * 1000 + 50);
@@ -416,19 +433,46 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       }
       clipSummary();
     } catch (e) { /* no clips on this site, synth sounds are used */ }
+    loadVoice($('#voiceSel').value);
+    for (const id of (voiceMan && voiceMan.borrow) || []) loadVoice(id);
+  }
+  /* decode one voice's clips, once, when it is first needed */
+  const voiceLoading = {};
+  async function loadVoice(id) {
+    if (!actx || !isClipVoice(id) || voiceLoading[id]) return;
+    voiceLoading[id] = true; voiceBufs[id] = voiceBufs[id] || {};
     try {
-      const r = await fetch('audio/lines.json', { cache: 'no-cache' });
-      if (!r.ok) return;
-      const man = await r.json();
-      await Promise.all(Object.entries(man).map(async ([text, f]) => {
+      let map;
+      if (id === 'classic') { const r = await fetch('audio/lines.json', { cache: 'no-cache' }); if (!r.ok) return; map = await r.json(); }
+      else map = voiceMan && voiceMan.lines[id];
+      if (!map) { voiceLoading[id] = false; return; }
+      await Promise.all(Object.entries(map).map(async ([text, f]) => {
         try {
           const a = await fetch('audio/' + f); if (!a.ok) return;
           const buf = await a.arrayBuffer();
-          lineVoice[text] = await new Promise((res, rej) => actx.decodeAudioData(buf, res, rej));
+          voiceBufs[id][text] = await new Promise((res, rej) => actx.decodeAudioData(buf, res, rej));
         } catch (e) {}
       }));
-    } catch (e) { /* no recorded voice, browser speech is used */ }
+    } catch (e) { voiceLoading[id] = false; /* browser speech is used */ }
   }
+  /* the list of recorded voices: audio/voices.json */
+  let voiceMan = null;
+  (async () => {
+    try {
+      const r = await fetch('audio/voices.json', { cache: 'no-cache' });
+      if (!r.ok) return;
+      voiceMan = await r.json();
+      const grp = $('#voiceGroup');
+      for (const v of voiceMan.voices) {
+        const o = document.createElement('option'); o.value = v.id; o.textContent = 'Voice: ' + v.name + ' (' + v.about + ')'; grp.append(o);
+      }
+      let saved; try { saved = JSON.parse(localStorage.getItem('dashBuddy') || '{}')['#voiceSel']; } catch (e) {}
+      const sel = $('#voiceSel');
+      sel.value = saved && [...sel.options].some(o => o.value === saved) ? saved : voiceMan.voices[0].id;
+      if (actx) { loadVoice(sel.value); for (const id of voiceMan.borrow || []) loadVoice(id); }
+    } catch (e) { /* no recorded voices on this site */ }
+  })();
+  $('#voiceSel').addEventListener('change', () => loadVoice($('#voiceSel').value));
   $('#clipFiles').addEventListener('change', async e => {
     if (!initAudio()) return;
     const skipped = [];
@@ -575,7 +619,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       if (S.after) turnTimes.length = 0;
     } else S.after = { mood: 'relieved', until: S.until + 1600 };
     let LL = Lx().lines;
-    if ($('#swearChk').checked) LL = SWEAR[$('#langSel').value === 'hi' ? 'hi' : 'en'];
+    if ($('#swearChk').checked) LL = SWEAR[lang()];
     const pool = kind === 'angry' ? LL.turn : (S.ax > 0 ? LL.accel : LL.brake);
     const text = pool[Math.floor(Math.random() * pool.length)];
     say(text, kind, kind === 'angry' ? 'turn' : (S.ax > 0 ? 'accel' : 'brake'));
@@ -609,7 +653,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx) { lastVibeTalk = now; say(Lx().vlines[Math.floor(M.n / 6) % 6], 'idle', 'vibe'); } }
     if ($('#sassChk').checked && now > bubbleUntil && now > voiceBusy && now - lastSass > 45000 && now - lastActive < 40000 &&
         (S.mood === 'idle' || S.mood === 'happy' || S.mood === 'curious')) {
-      lastSass = now; const pool = SASS[$('#langSel').value === 'hi' ? 'hi' : 'en'];
+      lastSass = now; const pool = SASS[lang()];
       say(pool[Math.floor(Math.random() * pool.length)], 'idle'); log('Sassy: ' + $('#bubble').textContent);
     }
     if (now > bubbleUntil) {
@@ -617,7 +661,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       if (want && $('#bubble').textContent !== want) {
         $('#bubble').textContent = want;
         /* talk over the music now and then, not on every change */
-        if (S.mood === 'vibe' && S.sound && actx && now - lastVibeTalk > 20000 && $('#voiceSel').value === 'robot' && now > voiceBusy) {
+        if (S.mood === 'vibe' && S.sound && actx && now - lastVibeTalk > 20000 && isClipVoice($('#voiceSel').value) && now > voiceBusy) {
           lastVibeTalk = now; voiceLine(want, 0);
         }
       }
@@ -751,25 +795,42 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   /* music routine: six looks that change every six beats, colour changes every four */
   const VPAL = [[80, 255, 140], [95, 242, 255], [255, 176, 60], [200, 255, 70]];
   const VLINES = ['Oh, this one slaps.', 'Cool shades, cooler beat.', 'Stars in my eyes.', 'Feel that low end.', 'Winking at the bass.', 'Look at those levels!'];
-  /* language packs: English has recorded robot clips; Hinglish is spoken by the browser voice */
+  /* language packs. Hindi is written in Devanagari; Hinglish is the same words in Roman letters,
+     so Hinglish captions play the Hindi recordings and the Hindi browser voice reads the Devanagari. */
   const EN = { lines: LINES, vlines: VLINES, blines: BLINES, start: 'Dash Buddy online. Drive nicely.' };
+  const HD = {
+    lines: {
+      accel: ['आआआह! आग लगी है क्या?!', 'अरे! उड़ान भरने से पहले बता तो दो!', 'बहुत तेज़! बहुत तेज़!'],
+      brake: ['ब्रेक! ब्रेक! आआआह!', 'अरे! पैडल पर प्यार से!', 'मेरा चेहरा आगे ही रह जाता!'],
+      turn: ['ये क्या कर रहे हो?!', 'ये क्या बकवास है, यार!', 'भाई, ये रेस ट्रैक नहीं है!', 'धीरे! मुझे चक्कर आ रहे हैं!']
+    },
+    vlines: ['अरे, ये गाना तो मस्त है!', 'चश्मा ऑन, बीट फुल ऑन।', 'आँखों में तारे!', 'बास फील करो, भाई!', 'बास को आँख मार दी।', 'लेवल्स तो देखो!'],
+    blines: { happy: 'ऊह, गाना!', sleepy: 'ज़्ज़्ज़... नींद आ रही है।', curious: 'किधर चले, बॉस?', relieved: 'फ़्यू। बच गए।', dizzy: 'सब घूम रहा है...', surprised: 'अरे, गड्ढा!', unease: null, idle: 'सड़क का इंतज़ार।' },
+    start: 'डैश बडी ऑनलाइन। आराम से चलाना।'
+  };
   const HI = {
     lines: {
-      accel: ['Arre arre! Aag lagi hai kya?!', 'Bhai, launch se pehle bata toh dete!', 'Itna fast! Dheere, dheere!'],
-      brake: ['Brake! Brake! Aaaah!', 'Arre bhai, pedal pe pyaar se!', 'Mera chehra aage hi reh jaata!'],
-      turn: ['Kya kar raha hai bhai?!', 'Abe yaar, yeh race track nahi hai!', 'Bhai, gaadi hai, roller coaster nahi!', 'Dheere! Chakkar aa rahe hain!']
+      accel: ['Aaaah! Aag lagi hai kya?!', 'Arre! Udaan bharne se pehle bata toh do!', 'Bahut tez! Bahut tez!'],
+      brake: ['Brake! Brake! Aaaah!', 'Arre! Pedal par pyaar se!', 'Mera chehra aage hi reh jaata!'],
+      turn: ['Yeh kya kar rahe ho?!', 'Yeh kya bakwaas hai, yaar!', 'Bhai, yeh race track nahi hai!', 'Dheere! Mujhe chakkar aa rahe hain!']
     },
     vlines: ['Arre, yeh gaana toh mast hai!', 'Chashma on, beat full on.', 'Aankhon mein taare!', 'Bass feel karo, bhai!', 'Bass ko aankh maar di.', 'Levels toh dekho!'],
     blines: { happy: 'Ooh, gaana!', sleepy: 'Zzz... neend aa rahi hai.', curious: 'Kidhar chale, boss?', relieved: 'Phew. Bach gaye.', dizzy: 'Sab ghoom raha hai...', surprised: 'Arre, gaddha!', unease: null, idle: 'Sadak ka intezaar.' },
-    start: 'Dash Buddy ready. Aaram se chalana, bhai.'
+    start: 'Dash Buddy online. Aaram se chalana.'
   };
-  const Lx = () => ($('#langSel').value === 'hi' ? HI : EN);
+  const lang = () => $('#langSel').value;
+  const Lx = () => ({ en: EN, hd: HD, hi: HI })[lang()] || EN;
   /* swearing mode: crude bhai-banter for sharp turns and big g. Never aimed at any group. */
   const SWEAR = {
     en: {
       turn: ['What the hell was that, you clown?!', 'Are you out of your damn mind?!', 'Bloody hell! It is a steering wheel, not a fidget spinner!', 'Holy crap, my circuits just left the chat!'],
       brake: ['Damn it! My face hit the glass!', 'What the hell! Warn a bot, you maniac!', 'Holy crap, that was a brake, not a crash test!'],
       accel: ['Holy crap! Who lit your pants on fire?!', 'Easy, you lunatic! My bolts are rattling!', 'Damn, man! I left my eyebrows back there!']
+    },
+    hd: {
+      turn: ['अबे साले, गाड़ी चला रहा है या भैंस?!', 'क्या कर रहा है बे, उल्लू के पट्ठे!', 'अबे गधे, स्टीयरिंग है, जॉयस्टिक नहीं!', 'तेरी तो! धीरे मोड़ ना, कमीने!'],
+      brake: ['अबे चोमू, ब्रेक प्यार से दबाते हैं!', 'अबे नालायक, मेरा चेहरा शीशे पे चिपक गया!', 'क्या बे, क्रैश टेस्ट चल रहा है क्या?!'],
+      accel: ['अबे पागल, रॉकेट है क्या ये?!', 'साले, मेरी बैटरी हिला दी!', 'अबे धीरे, कमीने, मेरे नट बोल्ट खुल गए!']
     },
     hi: {
       turn: ['Abe saale, gaadi chala raha hai ya bhains?!', 'Kya kar raha hai be, ullu ke patthe!', 'Abe gadhe, steering hai, joystick nahi!', 'Teri toh! Dheere mod na, kamine!'],
@@ -780,8 +841,15 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   /* sassy mode: roasts the driver when things are calm. It never tells anyone to drive faster or riskier. */
   const SASS = {
     en: ['This playlist? Bold choice. Wrong, but bold.', 'Sit up straight. You look like a question mark.', 'Honking will not teleport us, champ.', 'Same route again? Wow, such adventure.', 'I have seen screensavers with more personality.', 'Is that a snack wrapper on the seat? Classy.', 'You call that singing? My speaker is crying.', 'Nice parking skills earlier. Truly abstract art.'],
+    hd: ['ये गाने? भाई, टेस्ट का क्या हुआ?', 'सीधा बैठ, क्वेश्चन मार्क लग रहा है।', 'हॉर्न बजाने से गाड़ी उड़ेगी नहीं, हीरो।', 'फिर वही रास्ता? कितना एडवेंचर है यार।', 'तेरे से ज़्यादा पर्सनैलिटी तो स्क्रीनसेवर में है।', 'सीट पे चिप्स का पैकेट? वाह, क्या क्लास है।', 'इसको गाना कहते हो? मेरा स्पीकर रो रहा है।', 'पार्किंग देखी थी तेरी। मॉडर्न आर्ट थी बिल्कुल।'],
     hi: ['Yeh gaane? Bhai, taste ka kya hua?', 'Seedha baith, question mark lag raha hai.', 'Horn bajaane se gaadi udegi nahi, hero.', 'Phir wahi raasta? Kitna adventure hai yaar.', 'Tere se zyada personality toh screensaver mein hai.', 'Seat pe chips ka packet? Wah, kya class hai.', 'Isko gaana kehte ho? Mera speaker ro raha hai.', 'Parking dekhi thi teri. Modern art thi bilkul.']
   };
+  /* Hinglish caption -> the Devanagari it is spoken from */
+  const SPEAK = {};
+  (function pair(a, b) {
+    if (typeof a === 'string') { if (typeof b === 'string') SPEAK[a] = b; return; }
+    if (a && b) for (const k in a) pair(a[k], b[k]);
+  })([HI, SWEAR.hi, SASS.hi], [HD, SWEAR.hd, SASS.hd]);
   let lastSass = -30000;
   $('#sassChk').addEventListener('change', () => { lastSass = performance.now() - 30000; }); /* first roast about 15 s after switching on */
   let gaze = 0;
@@ -1006,7 +1074,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => faceC.addEventListener(ev, () => clearTimeout(pressT)));
 
   /* ---------- remember settings between visits ---------- */
-  const KEEP = ['#swearChk', '#sassChk', '#langSel', '#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel'];
+  const KEEP = ['#swearChk', '#sassChk', '#langSel', '#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel', '#robotFx'];
   try {
     const saved = JSON.parse(localStorage.getItem('dashBuddy') || '{}');
     KEEP.forEach(id => {
