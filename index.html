@@ -90,7 +90,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
 <div class="wrap">
   <header>
     <h1>Dash Buddy</h1>
-    <span class="sub">Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
+    <span class="sub">v7 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
   </header>
 
   <div class="cols">
@@ -107,6 +107,10 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
             <option value="robot" selected>Voice: cartoon robot</option>
             <option value="speech">Voice: browser speech</option>
             <option value="none">Voice: effects only</option>
+          </select>
+          <select id="langSel" aria-label="Language">
+            <option value="en" selected>Language: English</option>
+            <option value="hi">Language: Hinglish</option>
           </select>
           <label class="btn">Load my clips<input id="clipFiles" type="file" accept="audio/*" multiple></label>
           <button id="testBtn">Test sounds</button>
@@ -372,6 +376,11 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
           speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(text);
           u.pitch = kind === 'angry' ? .8 : 1.7; u.rate = kind === 'angry' ? 1.05 : 1.25;
+          if ($('#langSel').value === 'hi') {
+            const vs = speechSynthesis.getVoices();
+            const v = vs.find(x => /^hi[-_]IN/i.test(x.lang)) || vs.find(x => /^en[-_]IN/i.test(x.lang));
+            u.lang = v ? v.lang : 'hi-IN'; if (v) u.voice = v; u.rate = Math.min(u.rate, 1.1);
+          }
           speechSynthesis.speak(u);
         } catch (e) { /* speech not available in this view */ }
       }, len * 1000 + 50);
@@ -431,7 +440,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   $('#testBtn').addEventListener('click', () => {
     if (!S.sound) $('#soundBtn').click();
     initAudio(); fxSetup();
-    const seq = [['startup', 'Dash Buddy online. Drive nicely.', 'idle'], ['accel', 'Too fast! Too fast!', 'scared'], ['brake', 'Brakes! Brakes! Aaaah!', 'scared'], ['turn', 'What are you doing?!', 'angry'], ['vibe', 'Oh, this one slaps.', 'idle']];
+    const L = Lx(), seq = [['startup', L.start, 'idle'], ['accel', L.lines.accel[2], 'scared'], ['brake', L.lines.brake[0], 'scared'], ['turn', L.lines.turn[0], 'angry'], ['vibe', L.vlines[0], 'idle']];
     seq.forEach(([k, txt, md], i) => setTimeout(() => { voiceBusy = 0; say(txt, md, k); }, i * 3600));
   });
 
@@ -509,7 +518,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     S.sound = !S.sound;
     $('#soundBtn').setAttribute('aria-pressed', String(S.sound));
     $('#soundBtn').textContent = 'Sound: ' + (S.sound ? 'on' : 'off');
-    if (S.sound) { initAudio(); fxSetup(); loadSiteClips(); say('Dash Buddy online. Drive nicely.', 'idle', 'startup'); } else { try { speechSynthesis.cancel(); } catch (e) {} }
+    if (S.sound) { initAudio(); fxSetup(); loadSiteClips(); say(Lx().start, 'idle', 'startup'); } else { try { speechSynthesis.cancel(); } catch (e) {} }
   });
 
   /* ---------- music analysis ---------- */
@@ -561,7 +570,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       S.after = turnTimes.length >= 3 ? { mood: 'dizzy', until: S.until + 3500 } : null;
       if (S.after) turnTimes.length = 0;
     } else S.after = { mood: 'relieved', until: S.until + 1600 };
-    const pool = kind === 'angry' ? LINES.turn : (S.ax > 0 ? LINES.accel : LINES.brake);
+    const LL = Lx().lines, pool = kind === 'angry' ? LL.turn : (S.ax > 0 ? LL.accel : LL.brake);
     const text = pool[Math.floor(Math.random() * pool.length)];
     say(text, kind, kind === 'angry' ? 'turn' : (S.ax > 0 ? 'accel' : 'brake'));
     const what = kind === 'angry' ? 'Sharp turn' : (S.ax > 0 ? 'Hard acceleration' : 'Hard braking');
@@ -591,9 +600,9 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       else if (now - lastActive > 40000) S.mood = 'sleepy';
       else S.mood = 'idle';
     }
-    if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx) { lastVibeTalk = now; say(VLINES[Math.floor(M.n / 6) % 6], 'idle', 'vibe'); } }
+    if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx) { lastVibeTalk = now; say(Lx().vlines[Math.floor(M.n / 6) % 6], 'idle', 'vibe'); } }
     if (now > bubbleUntil) {
-      const want = S.mood === 'vibe' ? VLINES[Math.floor(M.n / 6) % 6] : (BLINES[S.mood] || null);
+      const want = S.mood === 'vibe' ? Lx().vlines[Math.floor(M.n / 6) % 6] : (Lx().blines[S.mood] || null);
       if (want && $('#bubble').textContent !== want) {
         $('#bubble').textContent = want;
         /* talk over the music now and then, not on every change */
@@ -632,7 +641,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   };
   /* one eyebrow: centre x, the eye's top y, eye width, +1 left eye / -1 right eye */
   function brow(g, cx, top, ew, H, dir, by, bt, ba) {
-    const y = Math.max(H * .07, top - H * .085 - by * H * .07), half = ew * .48, tilt = bt * H * .055;
+    const y = Math.max(H * .065, top - H * .075 - by * H * .06), half = ew * .48, tilt = bt * H * .055;
     const inner = cx + dir * half, outer = cx - dir * half;
     g.beginPath(); g.moveTo(outer, y - tilt * .3);
     g.quadraticCurveTo(cx, y - ba * H * .05 - tilt * .1, inner, y + tilt);
@@ -671,7 +680,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#070b12'; g.fillRect(0, 0, W0, H0);
     g.translate(OX, OY);
     const lat = clamp(S.ay, -1, 1), lon = clamp(S.ax, -1, 1);
-    spring(head, 'x', -lat * .16); spring(head, 'y', -lon * .07); spring(head, 'r', -lat * .14);
+    spring(head, 'x', clamp(-lat * .55, -.18, .18)); spring(head, 'y', clamp(-lon * .3, -.12, .12)); spring(head, 'r', clamp(-lat * .3, -.2, .2));
     g.translate(W / 2 + head.x * W, H / 2 + head.y * H); g.rotate(head.r); g.translate(-W / 2, -H / 2);
     if (S.mood === 'vibe') { drawVibe(g, W, H, now); return; }
     g.save();
@@ -704,7 +713,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
         g.beginPath(); g.arc(cx, cy + ew * .25, ew * .42, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
       }
       /* eyebrows: hop on beats when calm, right one goes up when curious */
-      g.globalAlpha = 1; g.lineWidth = W * .045; g.lineCap = 'round';
+      g.globalAlpha = 1; g.lineWidth = W * .07; g.lineCap = 'round';
       const hop = bounce * .6, eyeTop = cy - Math.max(eh, H * .12) / 2;
       const by = P.by + hop + (dir === -1 ? P.bs * .55 : 0) + (S.mood === 'dizzy' ? Math.sin(now / 200 + dir) * .3 : 0);
       brow(g, cx, eyeTop, ew, H, dir, by, P.bt, P.ba);
@@ -731,6 +740,19 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   /* music routine: six looks that change every six beats, colour changes every four */
   const VPAL = [[80, 255, 140], [95, 242, 255], [255, 176, 60], [200, 255, 70]];
   const VLINES = ['Oh, this one slaps.', 'Cool shades, cooler beat.', 'Stars in my eyes.', 'Feel that low end.', 'Winking at the bass.', 'Look at those levels!'];
+  /* language packs: English has recorded robot clips; Hinglish is spoken by the browser voice */
+  const EN = { lines: LINES, vlines: VLINES, blines: BLINES, start: 'Dash Buddy online. Drive nicely.' };
+  const HI = {
+    lines: {
+      accel: ['Arre arre! Aag lagi hai kya?!', 'Bhai, launch se pehle bata toh dete!', 'Itna fast! Dheere, dheere!'],
+      brake: ['Brake! Brake! Aaaah!', 'Arre bhai, pedal pe pyaar se!', 'Mera chehra aage hi reh jaata!'],
+      turn: ['Kya kar raha hai bhai?!', 'Abe yaar, yeh race track nahi hai!', 'Bhai, gaadi hai, roller coaster nahi!', 'Dheere! Chakkar aa rahe hain!']
+    },
+    vlines: ['Arre, yeh gaana toh mast hai!', 'Chashma on, beat full on.', 'Aankhon mein taare!', 'Bass feel karo, bhai!', 'Bass ko aankh maar di.', 'Levels toh dekho!'],
+    blines: { happy: 'Ooh, gaana!', sleepy: 'Zzz... neend aa rahi hai.', curious: 'Kidhar chale, boss?', relieved: 'Phew. Bach gaye.', dizzy: 'Sab ghoom raha hai...', surprised: 'Arre, gaddha!', unease: null, idle: 'Sadak ka intezaar.' },
+    start: 'Dash Buddy ready. Aaram se chalana, bhai.'
+  };
+  const Lx = () => ($('#langSel').value === 'hi' ? HI : EN);
   let gaze = 0;
   function star(g, cx, cy, r, rot) {
     g.beginPath();
@@ -793,7 +815,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       });
     }
     if (st !== 1) {
-      g.lineWidth = W * .042; g.lineCap = 'round';
+      g.lineWidth = W * .065; g.lineCap = 'round';
       eyes.forEach((cx, i) => brow(g, cx, cy - ew * .55, ew, H, i ? -1 : 1, .6 + beat * 1.3, (M.n % 4 === 2 ? (i ? .5 : -.5) : -.15), .6));
     }
     const open = clamp(M.loud * 5 + beat * .6, 0, 1), mx = W / 2, my = H * .8, mw = W * .1;
@@ -953,7 +975,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => faceC.addEventListener(ev, () => clearTimeout(pressT)));
 
   /* ---------- remember settings between visits ---------- */
-  const KEEP = ['#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel'];
+  const KEEP = ['#langSel', '#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel'];
   try {
     const saved = JSON.parse(localStorage.getItem('dashBuddy') || '{}');
     KEEP.forEach(id => {
