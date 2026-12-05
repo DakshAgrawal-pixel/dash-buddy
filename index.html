@@ -632,7 +632,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   };
   /* one eyebrow: centre x, the eye's top y, eye width, +1 left eye / -1 right eye */
   function brow(g, cx, top, ew, H, dir, by, bt, ba) {
-    const y = Math.max(H * .06, top - H * .07 - by * H * .07), half = ew * .48, tilt = bt * H * .055;
+    const y = Math.max(H * .07, top - H * .085 - by * H * .07), half = ew * .48, tilt = bt * H * .055;
     const inner = cx + dir * half, outer = cx - dir * half;
     g.beginPath(); g.moveTo(outer, y - tilt * .3);
     g.quadraticCurveTo(cx, y - ba * H * .05 - tilt * .1, inner, y + tilt);
@@ -645,6 +645,9 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   }
   const P = JSON.parse(JSON.stringify(T.idle));
   let blinkAt = 1500, blinkT = -999;
+  /* head momentum: a spring that throws the whole face to the outside of a turn (and down on braking), overshoots a little, then settles */
+  const head = { x: 0, vx: 0, y: 0, vy: 0, r: 0, vr: 0 };
+  function spring(o, k, tgt) { o['v' + k] += (tgt - o[k]) * .07; o['v' + k] *= .86; o[k] += o['v' + k]; }
   function drawFace(now) {
     const c = faceC; fit(c); const g = c.getContext('2d'); const W0 = c.width, H0 = c.height;
     /* draw in a 16:10 box centred on whatever screen shape we get (full screen phones are wider) */
@@ -662,11 +665,14 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     const bounce = (S.mood === 'vibe' || calm) ? M.pulse : 0;
     let rock = 0;
     if (S.mood === 'vibe' || S.mood === 'happy') rock = Math.sin(now / 1000 * Math.PI * 1.5) * .035;
-    if (S.mood === 'curious') rock = clamp(S.ay, -RANGE, RANGE) * .18;
+    if (S.mood === 'curious') rock = Math.sin(now / 600) * .03;
     if (S.mood === 'dizzy') rock = Math.sin(now / 260) * .06;
 
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#070b12'; g.fillRect(0, 0, W0, H0);
     g.translate(OX, OY);
+    const lat = clamp(S.ay, -1, 1), lon = clamp(S.ax, -1, 1);
+    spring(head, 'x', -lat * .16); spring(head, 'y', -lon * .07); spring(head, 'r', -lat * .14);
+    g.translate(W / 2 + head.x * W, H / 2 + head.y * H); g.rotate(head.r); g.translate(-W / 2, -H / 2);
     if (S.mood === 'vibe') { drawVibe(g, W, H, now); return; }
     g.save();
     g.translate(W / 2, H / 2); g.rotate(rock); g.translate(-W / 2, -H / 2);
@@ -698,7 +704,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
         g.beginPath(); g.arc(cx, cy + ew * .25, ew * .42, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
       }
       /* eyebrows: hop on beats when calm, right one goes up when curious */
-      g.globalAlpha = 1; g.lineWidth = W * .022; g.lineCap = 'round';
+      g.globalAlpha = 1; g.lineWidth = W * .045; g.lineCap = 'round';
       const hop = bounce * .6, eyeTop = cy - Math.max(eh, H * .12) / 2;
       const by = P.by + hop + (dir === -1 ? P.bs * .55 : 0) + (S.mood === 'dizzy' ? Math.sin(now / 200 + dir) * .3 : 0);
       brow(g, cx, eyeTop, ew, H, dir, by, P.bt, P.ba);
@@ -787,7 +793,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       });
     }
     if (st !== 1) {
-      g.lineWidth = W * .02;
+      g.lineWidth = W * .042; g.lineCap = 'round';
       eyes.forEach((cx, i) => brow(g, cx, cy - ew * .55, ew, H, i ? -1 : 1, .6 + beat * 1.3, (M.n % 4 === 2 ? (i ? .5 : -.5) : -.15), .6));
     }
     const open = clamp(M.loud * 5 + beat * .6, 0, 1), mx = W / 2, my = H * .8, mw = W * .1;
