@@ -90,7 +90,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
 <div class="wrap">
   <header>
     <h1>Dash Buddy</h1>
-    <span class="sub">v9 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
+    <span class="sub">v10 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
   </header>
 
   <div class="cols">
@@ -292,10 +292,14 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   const isClipVoice = v => v !== 'speech' && v !== 'none';
   function clipFor(text) {
     const v = $('#voiceSel').value, t = SPEAK[text] || text;
-    if (voiceBufs[v] && voiceBufs[v][t]) return voiceBufs[v][t];
-    /* a line this voice did not record (swearing, sassy): borrow a voice that did */
-    for (const id of (voiceMan && voiceMan.borrow) || []) if (voiceBufs[id] && voiceBufs[id][t]) return voiceBufs[id][t];
-    return null;
+    return (voiceBufs[v] && voiceBufs[v][t]) || null; /* only the voice you picked, never another one */
+  }
+  /* pick a line from a pool; with a recorded voice, prefer lines that voice has recorded */
+  function pickLine(pool) {
+    let a = typeof pool === 'string' ? [pool] : (pool || []);
+    if (!a.length) return null;
+    if (isClipVoice($('#voiceSel').value)) { const rec = a.filter(t => clipFor(t)); if (rec.length) a = rec; }
+    return a[Math.floor(Math.random() * a.length)];
   }
   function voiceLine(text, delay) {
     const b = clipFor(text);
@@ -387,9 +391,9 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     const len = fxKind ? playFx(fxKind) : 0;
     if (len < 0) return; /* a recorded clip carries the voice */
     const mode = $('#voiceSel').value;
-    if (isClipVoice(mode) && voiceLine(text, len + .05)) return;
-    /* a recorded voice falls back to browser speech for a line that has no clip */
-    if (mode !== 'none' && 'speechSynthesis' in window) {
+    /* a recorded voice says only what it recorded: an unrecorded line stays a caption, no other voice */
+    if (isClipVoice(mode)) { voiceLine(text, len + .05); return; }
+    if (mode === 'speech' && 'speechSynthesis' in window) {
       setTimeout(() => {
         try {
           speechSynthesis.cancel();
@@ -434,7 +438,6 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       clipSummary();
     } catch (e) { /* no clips on this site, synth sounds are used */ }
     loadVoice($('#voiceSel').value);
-    for (const id of (voiceMan && voiceMan.borrow) || []) loadVoice(id);
   }
   /* decode one voice's clips, once, when it is first needed */
   const voiceLoading = {};
@@ -469,7 +472,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       let saved; try { saved = JSON.parse(localStorage.getItem('dashBuddy') || '{}')['#voiceSel']; } catch (e) {}
       const sel = $('#voiceSel');
       sel.value = saved && [...sel.options].some(o => o.value === saved) ? saved : voiceMan.voices[0].id;
-      if (actx) { loadVoice(sel.value); for (const id of voiceMan.borrow || []) loadVoice(id); }
+      if (actx) loadVoice(sel.value);
     } catch (e) { /* no recorded voices on this site */ }
   })();
   $('#voiceSel').addEventListener('change', () => loadVoice($('#voiceSel').value));
@@ -488,7 +491,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   $('#testBtn').addEventListener('click', () => {
     if (!S.sound) $('#soundBtn').click();
     initAudio(); fxSetup();
-    const L = Lx(), seq = [['startup', L.start, 'idle'], ['accel', L.lines.accel[2], 'scared'], ['brake', L.lines.brake[0], 'scared'], ['turn', L.lines.turn[0], 'angry'], ['vibe', L.vlines[0], 'idle']];
+    const L = Lx(), seq = [['startup', pickLine(L.start), 'idle'], ['accel', pickLine(L.lines.accel), 'scared'], ['brake', pickLine(L.lines.brake), 'scared'], ['turn', pickLine(L.lines.turn), 'angry'], ['vibe', pickLine(L.vlines), 'idle']];
     seq.forEach(([k, txt, md], i) => setTimeout(() => { voiceBusy = 0; say(txt, md, k); }, i * 3600));
   });
 
@@ -566,7 +569,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     S.sound = !S.sound;
     $('#soundBtn').setAttribute('aria-pressed', String(S.sound));
     $('#soundBtn').textContent = 'Sound: ' + (S.sound ? 'on' : 'off');
-    if (S.sound) { initAudio(); fxSetup(); loadSiteClips(); say(Lx().start, 'idle', 'startup'); } else { try { speechSynthesis.cancel(); } catch (e) {} }
+    if (S.sound) { initAudio(); fxSetup(); loadSiteClips(); say(pickLine(Lx().start), 'idle', 'startup'); } else { try { speechSynthesis.cancel(); } catch (e) {} }
   });
 
   /* ---------- music analysis ---------- */
@@ -609,8 +612,10 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     li.append(t, s); ul.prepend(li);
     while (ul.children.length > 8) ul.lastChild.remove();
   }
-  const BLINES = { happy: 'Ooh, music!', sleepy: 'Zzz...', curious: 'Ooh, where are we going?', relieved: 'Phew. Still in one piece.', dizzy: 'Everything is spinning...', surprised: 'Whoa, bump!', unease: null, idle: 'Waiting for the road.' };
-  let lastActive = 0, spikeT = 0; const turnTimes = [];
+  const BLINES = { happy: 'Ooh, music!', sleepy: 'Yawn... so sleepy.', curious: 'Ooh, where are we going?', relieved: 'Phew. Still in one piece.', dizzy: 'Everything is spinning...', surprised: 'Whoa, bump!', unease: null, idle: 'Waiting for the road.' };
+  let lastActive = 0, spikeT = 0, moodLine = null, lastMoodTalk = 0; const turnTimes = [];
+  /* moods that speak when they start, and the least gap (ms) between two of them */
+  const TALKY = { surprised: 4000, relieved: 8000, dizzy: 8000, curious: 25000, happy: 25000, sleepy: 60000 };
   function react(kind, now) {
     S.mood = kind; S.until = now + HOLD; S.cool = now + COOL; lastActive = now;
     if (kind === 'angry') {
@@ -621,7 +626,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     let LL = Lx().lines;
     if ($('#swearChk').checked) LL = SWEAR[lang()];
     const pool = kind === 'angry' ? LL.turn : (S.ax > 0 ? LL.accel : LL.brake);
-    const text = pool[Math.floor(Math.random() * pool.length)];
+    const text = pickLine(pool);
     say(text, kind, kind === 'angry' ? 'turn' : (S.ax > 0 ? 'accel' : 'brake'));
     const what = kind === 'angry' ? 'Sharp turn' : (S.ax > 0 ? 'Hard acceleration' : 'Hard braking');
     log(what + ' at ' + Math.max(Math.abs(S.ax), Math.abs(S.ay)).toFixed(2) + ' g. Said: ' + text);
@@ -650,21 +655,22 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       else if (now - lastActive > 40000) S.mood = 'sleepy';
       else S.mood = 'idle';
     }
-    if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx) { lastVibeTalk = now; say(Lx().vlines[Math.floor(M.n / 6) % 6], 'idle', 'vibe'); } }
+    if (S.mood !== prevMood) moodLine = S.mood === 'vibe' ? pickLine(Lx().vlines) : pickLine(Lx().blines[S.mood]);
+    if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx) { lastVibeTalk = now; say(moodLine, 'idle', 'vibe'); } }
+    /* expressions talk too, in the same voice, but not on every flicker */
+    else if (S.mood !== prevMood && TALKY[S.mood] && moodLine && S.sound && actx && now > voiceBusy && now - lastMoodTalk > TALKY[S.mood]) {
+      lastMoodTalk = now; say(moodLine, 'idle');
+    }
     if ($('#sassChk').checked && now > bubbleUntil && now > voiceBusy && now - lastSass > 45000 && now - lastActive < 40000 &&
         (S.mood === 'idle' || S.mood === 'happy' || S.mood === 'curious')) {
       lastSass = now; const pool = SASS[lang()];
-      say(pool[Math.floor(Math.random() * pool.length)], 'idle'); log('Sassy: ' + $('#bubble').textContent);
+      say(pickLine(pool), 'idle'); log('Sassy: ' + $('#bubble').textContent);
     }
     if (now > bubbleUntil) {
-      const want = S.mood === 'vibe' ? Lx().vlines[Math.floor(M.n / 6) % 6] : (Lx().blines[S.mood] || null);
-      if (want && $('#bubble').textContent !== want) {
-        $('#bubble').textContent = want;
-        /* talk over the music now and then, not on every change */
-        if (S.mood === 'vibe' && S.sound && actx && now - lastVibeTalk > 20000 && isClipVoice($('#voiceSel').value) && now > voiceBusy) {
-          lastVibeTalk = now; voiceLine(want, 0);
-        }
-      }
+      /* talk over the music now and then, with a new line */
+      if (S.mood === 'vibe' && S.sound && actx && now - lastVibeTalk > 20000 && now > voiceBusy) {
+        lastVibeTalk = now; moodLine = pickLine(Lx().vlines); say(moodLine, 'idle');
+      } else if (moodLine && $('#bubble').textContent !== moodLine) $('#bubble').textContent = moodLine;
     }
     prevMood = S.mood;
   }
@@ -800,23 +806,23 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   const EN = { lines: LINES, vlines: VLINES, blines: BLINES, start: 'Dash Buddy online. Drive nicely.' };
   const HD = {
     lines: {
-      accel: ['आआआह! आग लगी है क्या?!', 'अरे! उड़ान भरने से पहले बता तो दो!', 'बहुत तेज़! बहुत तेज़!'],
-      brake: ['ब्रेक! ब्रेक! आआआह!', 'अरे! पैडल पर प्यार से!', 'मेरा चेहरा आगे ही रह जाता!'],
-      turn: ['ये क्या कर रहे हो?!', 'ये क्या बकवास है, यार!', 'भाई, ये रेस ट्रैक नहीं है!', 'धीरे! मुझे चक्कर आ रहे हैं!']
+      accel: ['आआआह! आग लगी है क्या?!', 'अरे! उड़ान भरने से पहले बता तो दो!', 'बहुत तेज़! बहुत तेज़!', 'अबे, फॉर्मूला वन समझ रखा है क्या?!', 'ओ भाई, धीरे! मेरी आत्मा पीछे रह गई!', 'अरे बाप रे, उड़ा दिया रे!', 'कौन सी फ्लाइट पकड़नी है, भाई?!', 'रुक जा! पेट्रोल का बिल मैं नहीं भरूँगा!', 'ये गाड़ी है या तोप का गोला?!', 'आराम से हीरो, सड़क कहीं भाग नहीं रही!', 'हाय राम, मेरा दिल हाथ में आ गया!'],
+      brake: ['ब्रेक! ब्रेक! आआआह!', 'अरे! पैडल पर प्यार से!', 'मेरा चेहरा आगे ही रह जाता!', 'अरे अरे अरे! मेरी तो साँस अटक गई!', 'भाई, ब्रेक पे पूरा वज़न डाल दिया क्या?!', 'माँ कसम, शीशे को किस कर लिया!', 'ये रुकना था या ज़मीन में गड़ना?!', 'धीरे भाई, मैं काँच का बना हूँ!', 'ओ तेरी! सारे स्क्रू हिल गए!', 'अचानक ब्रेक? ट्रैफ़िक पुलिस दिख गई क्या?', 'हे भगवान, बाल बाल बचे!'],
+      turn: ['ये क्या कर रहे हो?!', 'ये क्या बकवास है, यार!', 'भाई, ये रेस ट्रैक नहीं है!', 'धीरे! मुझे चक्कर आ रहे हैं!', 'अरे भाई, ये मोड़ है या झूला?!', 'धीरे घुमा, मैं लट्टू नहीं हूँ!', 'ड्रिफ़्ट किंग बनना है तो वीडियो गेम खेल!', 'ओ हेलो! ये रोलर कोस्टर नहीं है!', 'मेरा सिर घूम गया, दुनिया घूम गई!', 'ऐसे मोड़ता है कोई?! गज़ब बेइज़्ज़ती है!', 'भाई, इंडिकेटर भी कोई चीज़ होती है!', 'अबे, धूम फ़िल्म की शूटिंग है क्या?!']
     },
-    vlines: ['अरे, ये गाना तो मस्त है!', 'चश्मा ऑन, बीट फुल ऑन।', 'आँखों में तारे!', 'बास फील करो, भाई!', 'बास को आँख मार दी।', 'लेवल्स तो देखो!'],
-    blines: { happy: 'ऊह, गाना!', sleepy: 'ज़्ज़्ज़... नींद आ रही है।', curious: 'किधर चले, बॉस?', relieved: 'फ़्यू। बच गए।', dizzy: 'सब घूम रहा है...', surprised: 'अरे, गड्ढा!', unease: null, idle: 'सड़क का इंतज़ार।' },
-    start: 'डैश बडी ऑनलाइन। आराम से चलाना।'
+    vlines: ['अरे, ये गाना तो मस्त है!', 'चश्मा ऑन, बीट फुल ऑन।', 'आँखों में तारे!', 'बास फील करो, भाई!', 'बास को आँख मार दी।', 'लेवल्स तो देखो!', 'ओए होए, क्या बीट है!', 'ये गाना तो बारात वाला है!', 'बास ने दिल हिला दिया!', 'आवाज़ बढ़ा, पड़ोसी जलें!', 'डीजे वाले बाबू का भाई हूँ मैं!', 'वाह, आज तो मूड बन गया!', 'ये गाना सुन के मेरी लाइटें नाच रही हैं!'],
+    blines: { happy: ['ऊह, गाना!', 'ओहो, गाना शुरू!', 'चला दे भाई, चला दे!'], sleepy: ['आह... नींद आ रही है।', 'इतनी शांति? कोई चाय पिला दो।', 'उफ़, नींद आ गई।'], curious: ['किधर चले, बॉस?', 'किधर चले, बॉस? पार्टी है क्या?', 'ये रास्ता नया लग रहा है!'], relieved: ['फ़्यू। बच गए।', 'हाश! बच गए।', 'चलो, ज़िंदा हैं, शुक्र है।', 'ठीक है, ठीक है, दिल शांत।'], dizzy: ['सब घूम रहा है...', 'चक्कर आ रहे हैं, कोई नींबू पानी दो!', 'मुझे तो तीन तीन रास्ते दिख रहे हैं!'], surprised: ['अरे, गड्ढा!', 'अरे गड्ढा! नगर निगम ज़िंदाबाद!', 'उछल गया भाई, फ़्री का झूला!', 'ये सड़क है या चाँद की सतह?!', 'धड़ाम! मेरी बैटरी हिल गई!', 'स्पीड ब्रेकर ने सलामी दी!'], unease: null, idle: 'सड़क का इंतज़ार।' },
+    start: ['डैश बडी ऑनलाइन। आराम से चलाना।', 'चल भाई, निकलते हैं। सीट बेल्ट लगा ले।', 'डैश बडी हाज़िर है, बॉस!', 'गाड़ी तेरी, नज़र मेरी। चलो!', 'आज कोई ड्रामा नहीं, आराम से चलेंगे।']
   };
   const HI = {
     lines: {
-      accel: ['Aaaah! Aag lagi hai kya?!', 'Arre! Udaan bharne se pehle bata toh do!', 'Bahut tez! Bahut tez!'],
-      brake: ['Brake! Brake! Aaaah!', 'Arre! Pedal par pyaar se!', 'Mera chehra aage hi reh jaata!'],
-      turn: ['Yeh kya kar rahe ho?!', 'Yeh kya bakwaas hai, yaar!', 'Bhai, yeh race track nahi hai!', 'Dheere! Mujhe chakkar aa rahe hain!']
+      accel: ['Aaaah! Aag lagi hai kya?!', 'Arre! Udaan bharne se pehle bata toh do!', 'Bahut tez! Bahut tez!', 'Abe, Formula One samajh rakha hai kya?!', 'O bhai, dheere! Meri aatma peeche reh gayi!', 'Arre baap re, uda diya re!', 'Kaun si flight pakadni hai, bhai?!', 'Ruk ja! Petrol ka bill main nahi bharunga!', 'Yeh gaadi hai ya top ka gola?!', 'Aaram se hero, sadak kahin bhaag nahi rahi!', 'Haaye Ram, mera dil haath mein aa gaya!'],
+      brake: ['Brake! Brake! Aaaah!', 'Arre! Pedal par pyaar se!', 'Mera chehra aage hi reh jaata!', 'Arre arre arre! Meri toh saans atak gayi!', 'Bhai, brake pe poora wazan daal diya kya?!', 'Maa kasam, sheeshe ko kiss kar liya!', 'Yeh rukna tha ya zameen mein gadna?!', 'Dheere bhai, main kaanch ka bana hoon!', 'O teri! Saare screw hil gaye!', 'Achaanak brake? Traffic police dikh gayi kya?', 'Hey Bhagwan, baal baal bache!'],
+      turn: ['Yeh kya kar rahe ho?!', 'Yeh kya bakwaas hai, yaar!', 'Bhai, yeh race track nahi hai!', 'Dheere! Mujhe chakkar aa rahe hain!', 'Arre bhai, yeh mod hai ya jhoola?!', 'Dheere ghuma, main lattoo nahi hoon!', 'Drift king banna hai toh video game khel!', 'O hello! Yeh roller coaster nahi hai!', 'Mera sir ghoom gaya, duniya ghoom gayi!', 'Aise modta hai koi?! Gazab beizzati hai!', 'Bhai, indicator bhi koi cheez hoti hai!', 'Abe, Dhoom film ki shooting hai kya?!']
     },
-    vlines: ['Arre, yeh gaana toh mast hai!', 'Chashma on, beat full on.', 'Aankhon mein taare!', 'Bass feel karo, bhai!', 'Bass ko aankh maar di.', 'Levels toh dekho!'],
-    blines: { happy: 'Ooh, gaana!', sleepy: 'Zzz... neend aa rahi hai.', curious: 'Kidhar chale, boss?', relieved: 'Phew. Bach gaye.', dizzy: 'Sab ghoom raha hai...', surprised: 'Arre, gaddha!', unease: null, idle: 'Sadak ka intezaar.' },
-    start: 'Dash Buddy online. Aaram se chalana.'
+    vlines: ['Arre, yeh gaana toh mast hai!', 'Chashma on, beat full on.', 'Aankhon mein taare!', 'Bass feel karo, bhai!', 'Bass ko aankh maar di.', 'Levels toh dekho!', 'Oye hoye, kya beat hai!', 'Yeh gaana toh baaraat waala hai!', 'Bass ne dil hila diya!', 'Awaaz badha, padosi jalein!', 'DJ waale babu ka bhai hoon main!', 'Wah, aaj toh mood ban gaya!', 'Yeh gaana sun ke meri lightein naach rahi hain!'],
+    blines: { happy: ['Ooh, gaana!', 'Oho, gaana shuru!', 'Chala de bhai, chala de!'], sleepy: ['Aah... neend aa rahi hai.', 'Itni shaanti? Koi chai pila do.', 'Uff, neend aa gayi.'], curious: ['Kidhar chale, boss?', 'Kidhar chale, boss? Party hai kya?', 'Yeh raasta naya lag raha hai!'], relieved: ['Phew. Bach gaye.', 'Haash! Bach gaye.', 'Chalo, zinda hain, shukr hai.', 'Theek hai, theek hai, dil shaant.'], dizzy: ['Sab ghoom raha hai...', 'Chakkar aa rahe hain, koi nimbu paani do!', 'Mujhe toh teen teen raaste dikh rahe hain!'], surprised: ['Arre, gaddha!', 'Arre gaddha! Nagar Nigam zindabad!', 'Uchhal gaya bhai, free ka jhoola!', 'Yeh sadak hai ya chaand ki satah?!', 'Dhadaam! Meri battery hil gayi!', 'Speed breaker ne salaami di!'], unease: null, idle: 'Sadak ka intezaar.' },
+    start: ['Dash Buddy online. Aaram se chalana.', 'Chal bhai, nikalte hain. Seat belt laga le.', 'Dash Buddy haazir hai, boss!', 'Gaadi teri, nazar meri. Chalo!', 'Aaj koi drama nahi, aaram se chalenge.']
   };
   const lang = () => $('#langSel').value;
   const Lx = () => ({ en: EN, hd: HD, hi: HI })[lang()] || EN;
@@ -828,21 +834,21 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       accel: ['Holy crap! Who lit your pants on fire?!', 'Easy, you lunatic! My bolts are rattling!', 'Damn, man! I left my eyebrows back there!']
     },
     hd: {
-      turn: ['अबे साले, गाड़ी चला रहा है या भैंस?!', 'क्या कर रहा है बे, उल्लू के पट्ठे!', 'अबे गधे, स्टीयरिंग है, जॉयस्टिक नहीं!', 'तेरी तो! धीरे मोड़ ना, कमीने!'],
-      brake: ['अबे चोमू, ब्रेक प्यार से दबाते हैं!', 'अबे नालायक, मेरा चेहरा शीशे पे चिपक गया!', 'क्या बे, क्रैश टेस्ट चल रहा है क्या?!'],
-      accel: ['अबे पागल, रॉकेट है क्या ये?!', 'साले, मेरी बैटरी हिला दी!', 'अबे धीरे, कमीने, मेरे नट बोल्ट खुल गए!']
+      turn: ['अबे साले, गाड़ी चला रहा है या भैंस?!', 'क्या कर रहा है बे, उल्लू के पट्ठे!', 'अबे गधे, स्टीयरिंग है, जॉयस्टिक नहीं!', 'तेरी तो! धीरे मोड़ ना, कमीने!', 'अबे ढक्कन, मोड़ है, मेले का झूला नहीं!', 'साले, गाड़ी चला रहा है या पतंग उड़ा रहा है?!', 'अबे गधे, लाइसेंस लॉटरी में जीता था क्या?!', 'कमीने, मेरा सारा सर्किट हिला दिया!'],
+      brake: ['अबे चोमू, ब्रेक प्यार से दबाते हैं!', 'अबे नालायक, मेरा चेहरा शीशे पे चिपक गया!', 'क्या बे, क्रैश टेस्ट चल रहा है क्या?!', 'अबे ओ चोमू, ब्रेक धीरे दबा!', 'उल्लू के पट्ठे, शीशे से चिपका दिया!', 'अबे बेवकूफ़, सामने देख के चला कर!'],
+      accel: ['अबे पागल, रॉकेट है क्या ये?!', 'साले, मेरी बैटरी हिला दी!', 'अबे धीरे, कमीने, मेरे नट बोल्ट खुल गए!', 'अबे पागल, रॉकेट छोड़ रहा है क्या?!', 'साले, धीरे! मेरी जान निकाल दी!', 'नालायक, ये रेसिंग नहीं, ऑफ़िस जाना है!']
     },
     hi: {
-      turn: ['Abe saale, gaadi chala raha hai ya bhains?!', 'Kya kar raha hai be, ullu ke patthe!', 'Abe gadhe, steering hai, joystick nahi!', 'Teri toh! Dheere mod na, kamine!'],
-      brake: ['Abe chomu, brake pyaar se dabate hain!', 'Abey nalayak, mera chehra shishe pe chipak gaya!', 'Kya be, crash test chal raha hai kya?!'],
-      accel: ['Abe pagal, rocket hai kya yeh?!', 'Saale, meri battery hila di!', 'Abe dheere, kamine, mere nut bolt khul gaye!']
+      turn: ['Abe saale, gaadi chala raha hai ya bhains?!', 'Kya kar raha hai be, ullu ke patthe!', 'Abe gadhe, steering hai, joystick nahi!', 'Teri toh! Dheere mod na, kamine!', 'Abe dhakkan, mod hai, mele ka jhoola nahi!', 'Saale, gaadi chala raha hai ya patang uda raha hai?!', 'Abe gadhe, license lottery mein jeeta tha kya?!', 'Kamine, mera saara circuit hila diya!'],
+      brake: ['Abe chomu, brake pyaar se dabate hain!', 'Abey nalayak, mera chehra shishe pe chipak gaya!', 'Kya be, crash test chal raha hai kya?!', 'Abe o chomu, brake dheere daba!', 'Ullu ke patthe, sheeshe se chipka diya!', 'Abe bewakoof, saamne dekh ke chala kar!'],
+      accel: ['Abe pagal, rocket hai kya yeh?!', 'Saale, meri battery hila di!', 'Abe dheere, kamine, mere nut bolt khul gaye!', 'Abe paagal, rocket chhod raha hai kya?!', 'Saale, dheere! Meri jaan nikaal di!', 'Nalaayak, yeh racing nahi, office jaana hai!']
     }
   };
   /* sassy mode: roasts the driver when things are calm. It never tells anyone to drive faster or riskier. */
   const SASS = {
     en: ['This playlist? Bold choice. Wrong, but bold.', 'Sit up straight. You look like a question mark.', 'Honking will not teleport us, champ.', 'Same route again? Wow, such adventure.', 'I have seen screensavers with more personality.', 'Is that a snack wrapper on the seat? Classy.', 'You call that singing? My speaker is crying.', 'Nice parking skills earlier. Truly abstract art.'],
-    hd: ['ये गाने? भाई, टेस्ट का क्या हुआ?', 'सीधा बैठ, क्वेश्चन मार्क लग रहा है।', 'हॉर्न बजाने से गाड़ी उड़ेगी नहीं, हीरो।', 'फिर वही रास्ता? कितना एडवेंचर है यार।', 'तेरे से ज़्यादा पर्सनैलिटी तो स्क्रीनसेवर में है।', 'सीट पे चिप्स का पैकेट? वाह, क्या क्लास है।', 'इसको गाना कहते हो? मेरा स्पीकर रो रहा है।', 'पार्किंग देखी थी तेरी। मॉडर्न आर्ट थी बिल्कुल।'],
-    hi: ['Yeh gaane? Bhai, taste ka kya hua?', 'Seedha baith, question mark lag raha hai.', 'Horn bajaane se gaadi udegi nahi, hero.', 'Phir wahi raasta? Kitna adventure hai yaar.', 'Tere se zyada personality toh screensaver mein hai.', 'Seat pe chips ka packet? Wah, kya class hai.', 'Isko gaana kehte ho? Mera speaker ro raha hai.', 'Parking dekhi thi teri. Modern art thi bilkul.']
+    hd: ['ये गाने? भाई, टेस्ट का क्या हुआ?', 'सीधा बैठ, क्वेश्चन मार्क लग रहा है।', 'हॉर्न बजाने से गाड़ी उड़ेगी नहीं, हीरो।', 'फिर वही रास्ता? कितना एडवेंचर है यार।', 'तेरे से ज़्यादा पर्सनैलिटी तो स्क्रीनसेवर में है।', 'सीट पे चिप्स का पैकेट? वाह, क्या क्लास है।', 'इसको गाना कहते हो? मेरा स्पीकर रो रहा है।', 'पार्किंग देखी थी तेरी। मॉडर्न आर्ट थी बिल्कुल।', 'ये गाने? बेटा, तेरा टेस्ट नब्बे के दशक में अटक गया।', 'हॉर्न बजाने से जाम नहीं खुलता, शर्मा जी के बेटे।', 'सीधा बैठ, दादी देख लेगी तो डाँटेगी।', 'फिर वही रास्ता? गूगल मैप्स भी बोर हो गया।', 'इतना गाना मत गा, मेरा स्पीकर इस्तीफ़ा दे देगा।', 'सीट पे चिप्स के पैकेट? वाह रईसज़ादे।', 'शीशे में बाल मत ठीक कर, हीरो, सड़क देख।', 'तेरी ड्राइविंग देख के मेरी बैटरी ने भी हार मान ली।', 'मोगैम्बो खुश नहीं हुआ।'],
+    hi: ['Yeh gaane? Bhai, taste ka kya hua?', 'Seedha baith, question mark lag raha hai.', 'Horn bajaane se gaadi udegi nahi, hero.', 'Phir wahi raasta? Kitna adventure hai yaar.', 'Tere se zyada personality toh screensaver mein hai.', 'Seat pe chips ka packet? Wah, kya class hai.', 'Isko gaana kehte ho? Mera speaker ro raha hai.', 'Parking dekhi thi teri. Modern art thi bilkul.', 'Yeh gaane? Beta, tera taste nabbe ke dashak mein atak gaya.', 'Horn bajaane se jaam nahi khulta, Sharma ji ke bete.', 'Seedha baith, daadi dekh legi toh daantegi.', 'Phir wahi raasta? Google Maps bhi bore ho gaya.', 'Itna gaana mat ga, mera speaker istifa de dega.', 'Seat pe chips ke packet? Wah raeeszaade.', 'Sheeshe mein baal mat theek kar, hero, sadak dekh.', 'Teri driving dekh ke meri battery ne bhi haar maan li.', 'Mogambo khush nahi hua.']
   };
   /* Hinglish caption -> the Devanagari it is spoken from */
   const SPEAK = {};
