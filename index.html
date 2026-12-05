@@ -98,8 +98,15 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
         </div>
         <div class="row" style="margin-top:12px">
           <button id="soundBtn" aria-pressed="false">Sound: off</button>
+          <select id="voiceSel" aria-label="Robot voice">
+            <option value="chirp" selected>Voice: robot chirps</option>
+            <option value="speech">Voice: browser speech</option>
+            <option value="none">Voice: effects only</option>
+          </select>
+          <label class="btn">Load my clips<input id="clipFiles" type="file" accept="audio/*" multiple></label>
+          <button id="testBtn">Test sounds</button>
         </div>
-        <p class="note">Voice and sound effects play only after you turn sound on. The speech uses your browser's built-in voice; the real build will play stored audio clips.</p>
+        <p class="note" id="clipMsg">Sound plays only after you turn it on. Your own recordings replace the built-in sounds: name each file after its moment (startup, brake, accel, turn, vibe), for example brake.mp3 or brake-2.mp3, then load them here. Clips: none.</p>
       </section>
 
       <section class="panel" aria-label="Music">
@@ -243,42 +250,175 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     return true;
   }
 
-  function voiceFx(kind) {
-    if (!S.sound || !actx) return;
-    const t = actx.currentTime;
-    const o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter();
-    const l = actx.createOscillator(), lg = actx.createGain();
-    o.type = 'sawtooth'; f.type = 'bandpass'; f.Q.value = 1.2;
-    if (kind === 'scared') {
-      f.frequency.value = 1300;
-      o.frequency.setValueAtTime(420, t);
-      o.frequency.exponentialRampToValueAtTime(980, t + .25);
-      o.frequency.exponentialRampToValueAtTime(330, t + .9);
-      l.frequency.value = 14; lg.gain.value = 40;
-    } else {
-      f.frequency.value = 700;
-      o.frequency.setValueAtTime(220, t);
-      o.frequency.exponentialRampToValueAtTime(110, t + .5);
-      l.frequency.value = 6; lg.gain.value = 12;
+  /* ---------- robot voice and effects ----------
+     Each moment plays a recorded clip if one is loaded (like the ESP32 build),
+     otherwise a synthesised chirp sound. Kinds: startup, brake, accel, turn, vibe. */
+  const CLIP_KINDS = ['startup', 'brake', 'accel', 'turn', 'vibe'];
+  const clips = { startup: [], brake: [], accel: [], turn: [], vibe: [] };
+  let fxBus, voiceBusy = 0;
+
+  function crusher(bits) {
+    const n = 2048, c = new Float32Array(n), q = Math.pow(2, bits - 1);
+    for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.round(x * q) / q; }
+    const w = actx.createWaveShaper(); w.curve = c; return w;
+  }
+  function fxSetup() {
+    if (fxBus) return;
+    fxBus = actx.createGain(); fxBus.gain.value = .55;
+    const cr = crusher(6), lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500;
+    fxBus.connect(cr); cr.connect(lp); lp.connect(master);
+  }
+  /* one tone: wave, start/end pitch, length, volume, optional vibrato */
+  function tone(t, type, f0, f1, dur, vol, vib, vibAmt) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    if (vib) {
+      const l = actx.createOscillator(), lg = actx.createGain();
+      l.frequency.value = vib; lg.gain.value = vibAmt || f0 * .06;
+      l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + .05);
     }
-    l.connect(lg); lg.connect(o.frequency);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.35, t + .05); g.gain.exponentialRampToValueAtTime(.001, t + .95);
-    o.connect(f); f.connect(g); g.connect(master);
-    o.start(t); l.start(t); o.stop(t + 1); l.stop(t + 1);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .006);
+    g.gain.setValueAtTime(vol, t + dur * .7); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g); g.connect(fxBus); o.start(t); o.stop(t + dur + .02);
+  }
+  const SYNTH = {
+    startup(t) { /* rising boot chime and a cheeky boop-beep */
+      [523, 659, 784, 1047].forEach((f, i) => tone(t + i * .08, 'square', f, f, .09, .22));
+      tone(t + .38, 'triangle', 700, 1500, .12, .3);
+      tone(t + .52, 'square', 1500, 1500, .06, .2);
+      tone(t + .6, 'square', 1900, 1900, .06, .2);
+    },
+    brake(t) { /* panicked trill, then a shivery slide down */
+      for (let i = 0; i < 7; i++) tone(t + i * .045, 'square', i % 2 ? 1500 : 2000, null, .04, .2);
+      tone(t + .34, 'sawtooth', 1400, 260, .55, .26, 22, 90);
+    },
+    accel(t) { /* "wheee" whoop up and a squeak */
+      tone(t, 'triangle', 280, 2300, .42, .34, 9, 40);
+      tone(t, 'square', 140, 1150, .42, .1);
+      tone(t + .48, 'square', 2300, 2900, .07, .2);
+      tone(t + .58, 'square', 2900, 2300, .07, .2);
+    },
+    turn(t) { /* grumpy low buzz, then an annoyed bzzt */
+      for (let i = 0; i < 4; i++) tone(t + i * .11, 'sawtooth', 170 - i * 15, 120 - i * 10, .09, .3);
+      tone(t + .5, 'square', 95, 70, .25, .3, 40, 25);
+    },
+    vibe(t) { /* happy two-note chirp */
+      tone(t, 'triangle', 880, 1320, .1, .3);
+      tone(t + .13, 'triangle', 1320, 1760, .12, .3);
+      tone(t + .28, 'square', 1760, 2200, .05, .15);
+    }
+  };
+  const SYNTH_LEN = { startup: .7, brake: .9, accel: .7, turn: .78, vibe: .35 };
+
+  /* returns seconds of audio started, so the voice can wait its turn */
+  function playFx(kind) {
+    if (!S.sound || !actx) return 0;
+    fxSetup();
+    const t = actx.currentTime + .02, list = clips[kind];
+    if (list && list.length) {
+      const b = list[Math.floor(Math.random() * list.length)];
+      const src = actx.createBufferSource(), g = actx.createGain();
+      src.buffer = b; g.gain.value = 1; src.connect(g); g.connect(master); src.start(t);
+      voiceBusy = performance.now() + b.duration * 1000;
+      return -b.duration; /* negative: a clip played, it is the voice */
+    }
+    SYNTH[kind](t);
+    return SYNTH_LEN[kind];
   }
 
-  function say(text, kind) {
-    $('#bubble').textContent = text; bubbleUntil = performance.now() + 2600;
-    if (!S.sound || !('speechSynthesis' in window)) return;
-    setTimeout(() => {
-      try {
-        speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.pitch = kind === 'angry' ? .8 : 1.7; u.rate = kind === 'angry' ? 1.05 : 1.25;
-        speechSynthesis.speak(u);
-      } catch (e) { /* speech not available in this view */ }
-    }, 300);
+  /* chirp talk: one pitched blip per syllable, mood shapes pitch, speed and buzz */
+  function chirpTalk(text, kind, delay) {
+    const t0 = actx.currentTime + delay;
+    const words = text.replace(/[^a-z\s?!]/gi, '').split(/\s+/).filter(Boolean);
+    const P = kind === 'angry' ? { base: 190, spread: 60, step: .095, wave: 'sawtooth', vib: 30 }
+      : kind === 'scared' ? { base: 720, spread: 260, step: .07, wave: 'square', vib: 18 }
+      : { base: 520, spread: 160, step: .085, wave: 'square', vib: 0 };
+    let t = t0, i = 0;
+    const total = words.reduce((a, w) => a + Math.max(1, (w.match(/[aeiouy]+/gi) || []).length), 0);
+    words.forEach(w => {
+      const syl = Math.min(3, Math.max(1, (w.match(/[aeiouy]+/gi) || []).length));
+      for (let k = 0; k < syl; k++, i++) {
+        const last = i === total - 1;
+        let f = P.base + (Math.random() - .3) * P.spread;
+        let f1 = f * (.9 + Math.random() * .25);
+        if (last && /\?/.test(text)) f1 = f * 1.6;
+        else if (last && /!/.test(text)) { f *= 1.25; f1 = f * 1.3; }
+        else if (last) f1 = f * .75;
+        tone(t, P.wave, f, f1, P.step * .85, .17, P.vib, P.vib ? f * .05 : 0);
+        t += P.step;
+      }
+      t += P.step * .45;
+    });
+    voiceBusy = performance.now() + (t - actx.currentTime) * 1000;
   }
+
+  function say(text, kind, fxKind) {
+    $('#bubble').textContent = text; bubbleUntil = performance.now() + 2600;
+    if (!S.sound) return;
+    if (!actx) initAudio();
+    if (performance.now() < voiceBusy - 400) return; /* still talking, keep it to the bubble */
+    const len = fxKind ? playFx(fxKind) : 0;
+    if (len < 0) return; /* a recorded clip carries the voice */
+    const mode = $('#voiceSel').value;
+    if (mode === 'chirp') { fxSetup(); chirpTalk(text, kind, len + .05); }
+    else if (mode === 'speech' && 'speechSynthesis' in window) {
+      setTimeout(() => {
+        try {
+          speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          u.pitch = kind === 'angry' ? .8 : 1.7; u.rate = kind === 'angry' ? 1.05 : 1.25;
+          speechSynthesis.speak(u);
+        } catch (e) { /* speech not available in this view */ }
+      }, len * 1000 + 50);
+    }
+  }
+
+  /* clips: audio/clips.json on the site, or files picked by the user */
+  function clipSummary() {
+    const have = CLIP_KINDS.filter(k => clips[k].length).map(k => k + ' (' + clips[k].length + ')');
+    const m = $('#clipMsg'); m.textContent = m.textContent.replace(/Clips: .*$/, 'Clips: ' + (have.length ? have.join(', ') : 'none') + '.');
+  }
+  function kindOf(name) {
+    const n = name.toLowerCase().replace(/\.[a-z0-9]+$/, '');
+    return CLIP_KINDS.find(k => n === k || n.startsWith(k + '-') || n.startsWith(k + '_') || n.startsWith(k + ' '));
+  }
+  async function addClip(kind, arrayBuf) {
+    const b = await new Promise((res, rej) => actx.decodeAudioData(arrayBuf, res, rej));
+    clips[kind].push(b);
+  }
+  let siteClipsTried = false;
+  async function loadSiteClips() {
+    if (siteClipsTried) return; siteClipsTried = true;
+    try {
+      const r = await fetch('audio/clips.json', { cache: 'no-cache' });
+      if (!r.ok) return;
+      const man = await r.json();
+      for (const k of CLIP_KINDS) for (const f of (man[k] || [])) {
+        try { const a = await fetch('audio/' + f); if (a.ok) await addClip(k, await a.arrayBuffer()); } catch (e) {}
+      }
+      clipSummary();
+    } catch (e) { /* no clips on this site, synth sounds are used */ }
+  }
+  $('#clipFiles').addEventListener('change', async e => {
+    if (!initAudio()) return;
+    const skipped = [];
+    for (const f of e.target.files) {
+      const k = kindOf(f.name);
+      if (!k) { skipped.push(f.name); continue; }
+      try { await addClip(k, await f.arrayBuffer()); } catch (err) { skipped.push(f.name); }
+    }
+    clipSummary();
+    if (skipped.length) log('Clips skipped (name must start with startup, brake, accel, turn or vibe): ' + skipped.join(', '));
+    e.target.value = '';
+  });
+  $('#testBtn').addEventListener('click', () => {
+    if (!S.sound) $('#soundBtn').click();
+    initAudio(); fxSetup();
+    const seq = [['startup', 'Dash Buddy online.', 'idle'], ['accel', 'Too fast! Too fast!', 'scared'], ['brake', 'Brakes! Brakes!', 'scared'], ['turn', 'What are you doing?!', 'angry'], ['vibe', 'Oh, this one slaps.', 'idle']];
+    seq.forEach(([k, txt, md], i) => setTimeout(() => { voiceBusy = 0; say(txt, md, k); }, i * 2600));
+  });
 
   /* demo hip-hop loop: 90 BPM, 16 steps */
   function noiseHit(t, hp, vol, dec) {
@@ -354,7 +494,7 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     S.sound = !S.sound;
     $('#soundBtn').setAttribute('aria-pressed', String(S.sound));
     $('#soundBtn').textContent = 'Sound: ' + (S.sound ? 'on' : 'off');
-    if (S.sound) { initAudio(); say('Dash Buddy online. Drive nicely.', 'idle'); } else { try { speechSynthesis.cancel(); } catch (e) {} }
+    if (S.sound) { initAudio(); fxSetup(); loadSiteClips(); say('Dash Buddy online. Drive nicely.', 'idle', 'startup'); } else { try { speechSynthesis.cancel(); } catch (e) {} }
   });
 
   /* ---------- music analysis ---------- */
@@ -390,7 +530,7 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     S.mood = kind; S.until = now + HOLD; S.cool = now + COOL;
     const pool = kind === 'angry' ? LINES.turn : (S.ax > 0 ? LINES.accel : LINES.brake);
     const text = pool[Math.floor(Math.random() * pool.length)];
-    say(text, kind); voiceFx(kind === 'angry' ? 'angry' : 'scared');
+    say(text, kind, kind === 'angry' ? 'turn' : (S.ax > 0 ? 'accel' : 'brake'));
     const what = kind === 'angry' ? 'Sharp turn' : (S.ax > 0 ? 'Hard acceleration' : 'Hard braking');
     log(what + ' at ' + Math.max(Math.abs(S.ax), Math.abs(S.ay)).toFixed(2) + ' g. Said: ' + text);
   }
@@ -404,7 +544,7 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
       const mag = Math.hypot(S.ax, S.ay);
       S.mood = mag > cfg.calm ? 'unease' : (M.vibe ? 'vibe' : 'idle');
     }
-    if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; }
+    if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx) playFx('vibe'); }
     if (now > bubbleUntil) {
       const want = S.mood === 'vibe' ? VLINES[Math.floor(M.n / 6) % 6] : (S.mood === 'idle' ? 'Waiting for the road.' : null);
       if (want && $('#bubble').textContent !== want) $('#bubble').textContent = want;
@@ -485,7 +625,7 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
   /* music routine: six looks that change every six beats, colour changes every four */
   const VPAL = [[80, 255, 140], [95, 242, 255], [255, 176, 60], [200, 255, 70]];
   const VLINES = ['Oh, this one slaps.', 'Cool shades, cooler beat.', 'Stars in my eyes.', 'Feel that low end.', 'Winking at the bass.', 'Look at those levels!'];
-  const notes = []; let lastN = 0, gaze = 0;
+  let gaze = 0;
   function star(g, cx, cy, r, rot) {
     g.beginPath();
     for (let i = 0; i < 10; i++) {
@@ -499,11 +639,6 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     const col = 'rgb(' + P.col.map(Math.round).join(',') + ')';
     const st = Math.floor(M.n / 6) % 6, beat = M.pulse, dir = M.n % 2 ? 1 : -1;
     gaze += (dir - gaze) * .25;
-    if (M.n !== lastN) {
-      lastN = M.n;
-      notes.push({ x: .15 + Math.random() * .7, y: .72, vx: dir * (.02 + Math.random() * .05), vy: -(.22 + Math.random() * .2), life: 1 });
-      if (notes.length > 14) notes.shift();
-    }
     g.fillStyle = col; g.globalAlpha = beat * .12; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
     g.save();
     g.translate(W / 2, H * .45); g.rotate(gaze * .04 * (.4 + beat) + Math.sin(now / 700) * .015); g.translate(-W / 2, -H * .45 + beat * H * .03);
@@ -556,15 +691,6 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     if (open < .22) { g.beginPath(); g.moveTo(mx - mw, my); g.quadraticCurveTo(mx, my + H * .2, mx + mw, my); g.stroke(); }
     else { g.fillStyle = 'rgba(0,0,0,.65)'; g.beginPath(); g.ellipse(mx, my, mw * (.6 + .4 * open), H * .02 + open * H * .07, 0, 0, 7); g.fill(); g.stroke(); }
     g.restore();
-    for (let i = notes.length - 1; i >= 0; i--) {
-      const n = notes[i]; n.x += n.vx / 60; n.y += n.vy / 60; n.life -= 1 / 100;
-      if (n.life <= 0) { notes.splice(i, 1); continue; }
-      g.globalAlpha = n.life; const x = n.x * W, y = n.y * H, r = W * .014;
-      g.shadowBlur = 0; g.fillStyle = col; g.strokeStyle = col; g.lineWidth = W * .006;
-      g.beginPath(); g.ellipse(x, y, r, r * .75, -.4, 0, 7); g.fill();
-      g.beginPath(); g.moveTo(x + r * .9, y); g.lineTo(x + r * .9, y - H * .08); g.lineTo(x + r * 2.2, y - H * .06); g.stroke();
-    }
-    g.globalAlpha = 1;
   }
 
   let CS;

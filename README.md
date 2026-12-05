@@ -12,6 +12,9 @@ This repository holds the browser **digital twin**: a simulator of Dash Buddy's 
 3. Allow motion (and microphone, for music mode) when asked.
 4. Mount the phone on the dashboard and drive. Sensors only work over https, which GitHub Pages provides.
 
+## Sounds and voice
+By default Dash Buddy talks in synthesised robot chirps, with a crunchy effect for each moment (startup, brake, accel, turn, vibe). Recorded clips replace them: see [audio/README.md](audio/README.md), or use **Load my clips** on the page to try files locally.
+
 ## Roadmap
 - Port the logic to an ESP32 in C++ with an MPU6050 IMU and a small display
 - Optional drive-data replay and spring head wobble in the simulator
