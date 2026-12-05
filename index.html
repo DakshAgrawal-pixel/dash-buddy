@@ -79,6 +79,11 @@ pre{margin:0;padding:12px;border:1px solid var(--line);border-radius:8px;font:40
 audio{width:100%;margin-top:10px}
 select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:9px 10px;max-width:100%}
 .phone label{display:inline-flex;align-items:center;gap:6px}
+body.fs{overflow:hidden;background:#070b12}
+body.fs .wrap{visibility:hidden}
+body.fs #face{visibility:visible;position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;aspect-ratio:auto;border-radius:0;z-index:10;background:#070b12;touch-action:none}
+#fsHint{display:none}
+body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:11;font:500 13px var(--font-body);color:#8d99a7;background:rgba(7,11,18,.8);padding:8px 12px;border-radius:7px;transition:opacity 1s;pointer-events:none}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 </style>
 
@@ -100,13 +105,16 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
           <button id="soundBtn" aria-pressed="false">Sound: off</button>
           <select id="voiceSel" aria-label="Robot voice">
             <option value="robot" selected>Voice: cartoon robot</option>
-            <option value="chirp">Voice: robot chirps</option>
             <option value="speech">Voice: browser speech</option>
             <option value="none">Voice: effects only</option>
           </select>
           <label class="btn">Load my clips<input id="clipFiles" type="file" accept="audio/*" multiple></label>
           <button id="testBtn">Test sounds</button>
         </div>
+        <div class="row" style="margin-top:8px">
+          <button id="fsBtn">Full-screen face</button>
+        </div>
+        <p class="note">Full-screen face turns the whole screen into Dash Buddy, keeps the screen awake and keeps sensors, mic and sound running. Set everything up first. Double-tap or long-press the face to exit.</p>
         <p class="note" id="clipMsg">Sound plays only after you turn it on. Your own recordings replace the built-in sounds: name each file after its moment (startup, brake, accel, turn, vibe), for example brake.mp3 or brake-2.mp3, then load them here. Clips: none.</p>
       </section>
 
@@ -117,6 +125,13 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
           <label class="btn">Load a song<input id="songFile" type="file" accept="audio/*"></label>
           <button id="micBtn" aria-pressed="false">Use microphone</button>
           <button id="stopBtn">Stop</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <select id="beatSel" aria-label="Beat sensitivity">
+            <option value="low">Beat sensitivity: low</option>
+            <option value="normal">Beat sensitivity: normal</option>
+            <option value="high" selected>Beat sensitivity: high</option>
+          </select>
         </div>
         <audio id="player" controls hidden></audio>
         <div class="meter" aria-hidden="true"><i id="bassBar"></i></div>
@@ -148,12 +163,13 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
           <button data-s="bump">Speed bump</button>
           <button data-s="chaos">Chaos</button>
         </div>
-        <p class="note">Drag the dot yourself or run a scenario. Up is acceleration, down is braking, sideways is a turn. On the real device, the MPU6050 supplies these same two numbers.</p>
+        <p class="note">Drag the dot yourself or run a scenario. Up is acceleration, down is braking, sideways is a turn. Speed bump is an up-and-down jolt. On the real device, the MPU6050 supplies these same two numbers.</p>
         <div class="phone">
           <h2 style="margin-top:18px">Phone sensors</h2>
           <div class="row">
             <button id="phoneBtn" aria-pressed="false">Use phone sensors</button>
             <select id="mount" aria-label="How the phone is mounted">
+              <option value="windshield" selected>Windshield, landscape, screen facing the seats</option>
               <option value="upright">Upright, screen facing me</option>
               <option value="flat">Flat, screen up, top toward the front</option>
             </select>
@@ -193,14 +209,15 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
   </div>
 </div>
 
+<div id="fsHint">Double-tap or long-press to exit</div>
 <script>
 (() => {
   const $ = s => document.querySelector(s);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const cfg = { calm: .12, hard: .30, turn: .28 };
   const HOLD = 1400, COOL = 2600, RANGE = .8;
-  const S = { ax: 0, ay: 0, tax: 0, tay: 0, mood: 'idle', until: 0, cool: 0, scen: null, drag: false, sound: false };
-  const M = { n: 0, bass: 0, loud: 0, beats: [], last: 0, pulse: 0, active: false, vibe: false, hist: [], src: 'none' };
+  const S = { vz: 0, tvz: 0, ax: 0, ay: 0, tax: 0, tay: 0, mood: 'idle', until: 0, cool: 0, scen: null, drag: false, sound: false };
+  const M = { prevB: 0, n: 0, bass: 0, loud: 0, beats: [], last: 0, pulse: 0, active: false, vibe: false, hist: [], src: 'none' };
   let dpr = 1, frameN = 0, prevMood = 'idle', lastVibeLog = 0, bubbleUntil = 0;
 
   /* ---------- scenarios (g-force over time) ---------- */
@@ -211,7 +228,7 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     brake:  { dur: 2.5, f: t => [pulse(t, .4, 1.5, -.62), 0] },
     launch: { dur: 2.5, f: t => [pulse(t, .4, 1.4, .55), 0] },
     turn:   { dur: 3,   f: t => [0, pulse(t, .5, 2, .55, .3)] },
-    bump:   { dur: 1.5, f: t => [pulse(t, .3, .5, .42, .08) + pulse(t, .55, .75, -.36, .08), 0] },
+    bump:   { dur: 1.5, f: t => [pulse(t, .3, .5, .08, .08), 0, pulse(t, .3, .45, .7, .05) - pulse(t, .5, .65, .55, .05)] },
     chaos:  { dur: 7,   f: t => [.55 * Math.sin(t * 3.1) * Math.sin(t * .7), .5 * Math.sin(t * 2.3 + 1)] }
   };
   document.querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => {
@@ -339,32 +356,6 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     return SYNTH_LEN[kind];
   }
 
-  /* chirp talk: one pitched blip per syllable, mood shapes pitch, speed and buzz */
-  function chirpTalk(text, kind, delay) {
-    const t0 = actx.currentTime + delay;
-    const words = text.replace(/[^a-z\s?!]/gi, '').split(/\s+/).filter(Boolean);
-    const P = kind === 'angry' ? { base: 190, spread: 60, step: .095, wave: 'sawtooth', vib: 30 }
-      : kind === 'scared' ? { base: 720, spread: 260, step: .07, wave: 'square', vib: 18 }
-      : { base: 520, spread: 160, step: .085, wave: 'square', vib: 0 };
-    let t = t0, i = 0;
-    const total = words.reduce((a, w) => a + Math.max(1, (w.match(/[aeiouy]+/gi) || []).length), 0);
-    words.forEach(w => {
-      const syl = Math.min(3, Math.max(1, (w.match(/[aeiouy]+/gi) || []).length));
-      for (let k = 0; k < syl; k++, i++) {
-        const last = i === total - 1;
-        let f = P.base + (Math.random() - .3) * P.spread;
-        let f1 = f * (.9 + Math.random() * .25);
-        if (last && /\?/.test(text)) f1 = f * 1.6;
-        else if (last && /!/.test(text)) { f *= 1.25; f1 = f * 1.3; }
-        else if (last) f1 = f * .75;
-        tone(t, P.wave, f, f1, P.step * .85, .17, P.vib, P.vib ? f * .05 : 0);
-        t += P.step;
-      }
-      t += P.step * .45;
-    });
-    voiceBusy = performance.now() + (t - actx.currentTime) * 1000;
-  }
-
   function say(text, kind, fxKind) {
     $('#bubble').textContent = text; bubbleUntil = performance.now() + 2600;
     if (!S.sound) return;
@@ -374,8 +365,8 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     if (len < 0) return; /* a recorded clip carries the voice */
     const mode = $('#voiceSel').value;
     if (mode === 'robot' && voiceLine(text, len + .05)) return;
-    if (mode === 'chirp' || mode === 'robot') { fxSetup(); chirpTalk(text, kind, len + .05); }
-    else if (mode === 'speech' && 'speechSynthesis' in window) {
+    /* cartoon robot falls back to browser speech for a line that has no clip */
+    if ((mode === 'speech' || mode === 'robot') && 'speechSynthesis' in window) {
       setTimeout(() => {
         try {
           speechSynthesis.cancel();
@@ -423,7 +414,7 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
           lineVoice[text] = await new Promise((res, rej) => actx.decodeAudioData(buf, res, rej));
         } catch (e) {}
       }));
-    } catch (e) { /* no recorded voice, chirp talk is used */ }
+    } catch (e) { /* no recorded voice, browser speech is used */ }
   }
   $('#clipFiles').addEventListener('change', async e => {
     if (!initAudio()) return;
@@ -506,7 +497,7 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     if (!initAudio()) return;
     stopAll();
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       micSrc = actx.createMediaStreamSource(micStream); micSrc.connect(analyser);
       setSrc('microphone');
     } catch (err) {
@@ -522,6 +513,12 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
   });
 
   /* ---------- music analysis ---------- */
+  /* beat sensitivity: how far bass must jump over its recent average, the minimum level, the shortest gap between beats, beats in 5 s for vibe mode */
+  const BEAT = {
+    low:    { ratio: 1.22, floor: .28, gap: 260, vibe: 4 },
+    normal: { ratio: 1.12, floor: .16, gap: 200, vibe: 3 },
+    high:   { ratio: 1.06, floor: .09, gap: 170, vibe: 3 }
+  };
   function analyse(now) {
     if (!analyser || M.src === 'none') { M.bass *= .9; M.loud *= .9; M.pulse *= .9; M.active = false; M.vibe = false; M.beats = []; M.hist = []; return; }
     analyser.getByteFrequencyData(fdata);
@@ -530,11 +527,16 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     M.bass = b; M.loud = l;
     M.hist.push(b); if (M.hist.length > 45) M.hist.shift();
     const avg = M.hist.reduce((a, c) => a + c, 0) / M.hist.length;
-    if (b > avg * 1.22 && b > .3 && now - M.last > 260) { M.beats.push(now); M.last = now; M.pulse = 1; M.n++; }
+    const BS = BEAT[$('#beatSel').value] || BEAT.high;
+    if (b > avg * BS.ratio && b > BS.floor && b > M.prevB && now - M.last > BS.gap) {
+      M.beats.push(now); M.last = now; M.n++;
+      M.pulse = Math.max(M.pulse, clamp((b - avg) / (avg * .35 + .04), .55, 1));
+    }
+    M.prevB = b;
     M.beats = M.beats.filter(t => now - t < 5000);
-    M.pulse *= .9;
-    M.active = l > .03;
-    M.vibe = M.beats.length >= 4;
+    M.pulse *= .86;
+    M.active = l > .025;
+    M.vibe = M.beats.length >= BS.vibe;
   }
 
   /* ---------- behaviour (this block ports to C++) ---------- */
@@ -550,8 +552,15 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     li.append(t, s); ul.prepend(li);
     while (ul.children.length > 8) ul.lastChild.remove();
   }
+  const BLINES = { happy: 'Ooh, music!', sleepy: 'Zzz...', curious: 'Ooh, where are we going?', relieved: 'Phew. Still in one piece.', dizzy: 'Everything is spinning...', surprised: 'Whoa, bump!', unease: null, idle: 'Waiting for the road.' };
+  let lastActive = 0, spikeT = 0; const turnTimes = [];
   function react(kind, now) {
-    S.mood = kind; S.until = now + HOLD; S.cool = now + COOL;
+    S.mood = kind; S.until = now + HOLD; S.cool = now + COOL; lastActive = now;
+    if (kind === 'angry') {
+      turnTimes.push(now); while (turnTimes.length && now - turnTimes[0] > 20000) turnTimes.shift();
+      S.after = turnTimes.length >= 3 ? { mood: 'dizzy', until: S.until + 3500 } : null;
+      if (S.after) turnTimes.length = 0;
+    } else S.after = { mood: 'relieved', until: S.until + 1600 };
     const pool = kind === 'angry' ? LINES.turn : (S.ax > 0 ? LINES.accel : LINES.brake);
     const text = pool[Math.floor(Math.random() * pool.length)];
     say(text, kind, kind === 'angry' ? 'turn' : (S.ax > 0 ? 'accel' : 'brake'));
@@ -564,13 +573,27 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
       if (lat > cfg.turn && lat > lon * .8) react('angry', now);
       else if (lon > cfg.hard) react('scared', now);
     }
+    /* a short sharp jolt (speed bump, pothole) that ends quickly: surprised */
+    if (lon > cfg.calm * 1.5) { if (!spikeT) spikeT = now; }
+    else if (spikeT) {
+      if (now - spikeT < 450 && now > S.until && S.mood !== 'scared') { S.mood = 'surprised'; S.until = now + 1000; S.after = null; lastActive = now; }
+      spikeT = 0;
+    }
+    /* a jolt up or down (speed bump, pothole): surprised */
+    if (Math.abs(S.vz) > .3 && now > S.until) { S.mood = 'surprised'; S.until = now + 1000; S.after = null; lastActive = now; log('Bump! ' + Math.abs(S.vz).toFixed(2) + ' g up/down.'); }
+    const mag = Math.hypot(S.ax, S.ay);
+    if (mag > cfg.calm || M.active) lastActive = now;
     if (now > S.until) {
-      const mag = Math.hypot(S.ax, S.ay);
-      S.mood = mag > cfg.calm ? 'unease' : (M.vibe ? 'vibe' : 'idle');
+      if (S.after && now < S.after.until && mag < cfg.calm) S.mood = S.after.mood;
+      else if (mag > cfg.calm) S.mood = lat > lon ? 'curious' : 'unease';
+      else if (M.vibe) S.mood = 'vibe';
+      else if (M.active && M.beats.length >= 1) S.mood = 'happy';
+      else if (now - lastActive > 40000) S.mood = 'sleepy';
+      else S.mood = 'idle';
     }
     if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx) { lastVibeTalk = now; say(VLINES[Math.floor(M.n / 6) % 6], 'idle', 'vibe'); } }
     if (now > bubbleUntil) {
-      const want = S.mood === 'vibe' ? VLINES[Math.floor(M.n / 6) % 6] : (S.mood === 'idle' ? 'Waiting for the road.' : null);
+      const want = S.mood === 'vibe' ? VLINES[Math.floor(M.n / 6) % 6] : (BLINES[S.mood] || null);
       if (want && $('#bubble').textContent !== want) {
         $('#bubble').textContent = want;
         /* talk over the music now and then, not on every change */
@@ -593,29 +616,57 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   }
+  /* by: brow height, bt: brow tilt (+ inner ends down = cross, - = worried), ba: brow arch, bs: one brow higher (curious) */
   const T = {
-    idle:   { h: .5,  slant: 0,  pupil: .45, curve: .3,   open: 0,  arc: 0, shake: 0,   col: [95, 242, 255] },
-    unease: { h: .66, slant: 0,  pupil: .3,  curve: -.25, open: 0,  arc: 0, shake: .18, col: [255, 214, 102] },
-    scared: { h: 1,   slant: 0,  pupil: .16, curve: 0,    open: 1,  arc: 0, shake: 1,   col: [255, 255, 255] },
-    angry:  { h: .4,  slant: .6, pupil: .5,  curve: -.85, open: .1, arc: 0, shake: .35, col: [255, 80, 60] },
-    vibe:   { h: .55, slant: 0,  pupil: .4,  curve: 1,    open: .25, arc: 1, shake: 0,  col: [80, 255, 140] }
+    idle:      { h: .5,  slant: 0,  pupil: .45, curve: .3,   open: 0,  arc: 0, shake: 0,   spiral: 0, by: 0,    bt: 0,   ba: .3, bs: 0,   col: [95, 242, 255] },
+    happy:     { h: .5,  slant: 0,  pupil: .4,  curve: .9,   open: 0,  arc: .9, shake: 0,  spiral: 0, by: .45,  bt: -.1, ba: .6, bs: 0,   col: [120, 255, 170] },
+    curious:   { h: .62, slant: 0,  pupil: .55, curve: .05,  open: 0,  arc: 0, shake: 0,   spiral: 0, by: .1,   bt: 0,   ba: .3, bs: 1,   col: [95, 242, 255] },
+    unease:    { h: .66, slant: 0,  pupil: .3,  curve: -.25, open: 0,  arc: 0, shake: .18, spiral: 0, by: .35,  bt: -.5, ba: 0,  bs: 0,   col: [255, 214, 102] },
+    surprised: { h: 1.1, slant: 0,  pupil: .12, curve: 0,    open: .7, arc: 0, shake: .1,  spiral: 0, by: .8,   bt: 0,   ba: .8, bs: 0,   col: [200, 255, 255] },
+    scared:    { h: 1,   slant: 0,  pupil: .16, curve: 0,    open: 1,  arc: 0, shake: 1,   spiral: 0, by: 1,    bt: -.7, ba: .3, bs: 0,   col: [255, 255, 255] },
+    relieved:  { h: .42, slant: 0,  pupil: .4,  curve: .45,  open: 0,  arc: 0, shake: 0,   spiral: 0, by: .25,  bt: -.6, ba: .2, bs: 0,   col: [95, 242, 255] },
+    angry:     { h: .4,  slant: .6, pupil: .5,  curve: -.85, open: .1, arc: 0, shake: .35, spiral: 0, by: -.5,  bt: 1.1, ba: 0,  bs: 0,   col: [255, 80, 60] },
+    dizzy:     { h: .9,  slant: 0,  pupil: .3,  curve: -.3,  open: .3, arc: 0, shake: 0,   spiral: 1, by: .5,   bt: -.3, ba: .2, bs: -.6, col: [200, 255, 70] },
+    sleepy:    { h: .1,  slant: 0,  pupil: .5,  curve: 0,    open: 0,  arc: 0, shake: 0,   spiral: 0, by: -.35, bt: -.2, ba: 0,  bs: 0,   col: [60, 150, 170] },
+    vibe:      { h: .55, slant: 0,  pupil: .4,  curve: 1,    open: .25, arc: 1, shake: 0,  spiral: 0, by: .5,   bt: 0,   ba: .5, bs: 0,   col: [80, 255, 140] }
   };
+  /* one eyebrow: centre x, the eye's top y, eye width, +1 left eye / -1 right eye */
+  function brow(g, cx, top, ew, H, dir, by, bt, ba) {
+    const y = Math.max(H * .06, top - H * .07 - by * H * .07), half = ew * .48, tilt = bt * H * .055;
+    const inner = cx + dir * half, outer = cx - dir * half;
+    g.beginPath(); g.moveTo(outer, y - tilt * .3);
+    g.quadraticCurveTo(cx, y - ba * H * .05 - tilt * .1, inner, y + tilt);
+    g.stroke();
+  }
+  function spiralEye(g, cx, cy, r, rot) {
+    g.beginPath();
+    for (let a = 0; a < Math.PI * 6; a += .2) { const rad = r * a / (Math.PI * 6), x = cx + Math.cos(a + rot) * rad, y = cy + Math.sin(a + rot) * rad; a ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  }
   const P = JSON.parse(JSON.stringify(T.idle));
   let blinkAt = 1500, blinkT = -999;
   function drawFace(now) {
-    const c = faceC; fit(c); const g = c.getContext('2d'); const W = c.width, H = c.height;
+    const c = faceC; fit(c); const g = c.getContext('2d'); const W0 = c.width, H0 = c.height;
+    /* draw in a 16:10 box centred on whatever screen shape we get (full screen phones are wider) */
+    const W = Math.min(W0, H0 * 1.6), H = W / 1.6, OX = (W0 - W) / 2, OY = (H0 - H) / 2;
     const tg = T[S.mood];
     if (S.mood === 'vibe') tg.col = VPAL[Math.floor(M.n / 4) % VPAL.length];
-    for (const k of ['h', 'slant', 'pupil', 'curve', 'open', 'arc', 'shake']) P[k] += (tg[k] - P[k]) * .16;
+    for (const k of ['h', 'slant', 'pupil', 'curve', 'open', 'arc', 'shake', 'spiral', 'by', 'bt', 'ba', 'bs']) P[k] += (tg[k] - P[k]) * .16;
     for (let i = 0; i < 3; i++) P.col[i] += (tg.col[i] - P.col[i]) * .16;
     if (now > blinkAt) { blinkT = now; blinkAt = now + 2500 + Math.random() * 3000; }
     const bt = clamp((now - blinkT) / 160, 0, 1);
     let blink = bt < 1 ? 1 - Math.sin(bt * Math.PI) * .92 : 1;
-    if (S.mood === 'scared') blink = 1;
-    const bounce = S.mood === 'vibe' ? M.pulse : 0;
-    const rock = S.mood === 'vibe' ? Math.sin(now / 1000 * Math.PI * 1.5) * .035 : 0;
+    if (S.mood === 'scared' || S.mood === 'surprised') blink = 1;
+    if (S.mood === 'sleepy') blink = .8 + .2 * Math.sin(now / 900);
+    const calm = S.mood === 'idle' || S.mood === 'happy' || S.mood === 'relieved' || S.mood === 'curious';
+    const bounce = (S.mood === 'vibe' || calm) ? M.pulse : 0;
+    let rock = 0;
+    if (S.mood === 'vibe' || S.mood === 'happy') rock = Math.sin(now / 1000 * Math.PI * 1.5) * .035;
+    if (S.mood === 'curious') rock = clamp(S.ay, -RANGE, RANGE) * .18;
+    if (S.mood === 'dizzy') rock = Math.sin(now / 260) * .06;
 
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#070b12'; g.fillRect(0, 0, W, H);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#070b12'; g.fillRect(0, 0, W0, H0);
+    g.translate(OX, OY);
     if (S.mood === 'vibe') { drawVibe(g, W, H, now); return; }
     g.save();
     g.translate(W / 2, H / 2); g.rotate(rock); g.translate(-W / 2, -H / 2);
@@ -625,12 +676,17 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     g.shadowColor = col; g.shadowBlur = W * .03; g.strokeStyle = col;
     [[W * .3, 1], [W * .7, -1]].forEach(([cx, dir]) => {
       g.fillStyle = col;
-      if (P.arc < .99) {
-        g.globalAlpha = 1 - P.arc;
+      if (P.spiral > .01) {
+        g.globalAlpha = P.spiral; g.lineWidth = ew * .07; g.lineCap = 'round';
+        spiralEye(g, cx, cy, ew * .45, now / 180 * dir);
+        g.globalAlpha = 1;
+      }
+      if (P.arc < .99 && P.spiral < .99) {
+        g.globalAlpha = (1 - P.arc) * (1 - P.spiral);
         rr(g, cx - ew / 2, cy - eh / 2, ew, eh, Math.min(ew, eh) * .35); g.fill();
         g.shadowBlur = 0; g.fillStyle = '#070b12';
         const px = cx + clamp(S.ay, -RANGE, RANGE) * ew * .35, py = cy - clamp(S.ax, -RANGE, RANGE) * eh * .15;
-        g.beginPath(); g.arc(px, py, ew * (.05 + .28 * P.pupil), 0, 7); g.fill();
+        g.beginPath(); g.arc(px, clamp(py, cy - eh * .2, cy + eh * .2), Math.min(ew * (.05 + .28 * P.pupil), eh * .38), 0, 7); g.fill();
         if (P.slant > .02) {
           const top = cy - eh / 2, inner = dir === 1 ? cx + ew / 2 : cx - ew / 2, outer = dir === 1 ? cx - ew / 2 : cx + ew / 2;
           g.beginPath(); g.moveTo(outer, top - 8); g.lineTo(inner, top - 8); g.lineTo(inner, top + P.slant * eh); g.lineTo(outer, top); g.closePath(); g.fill();
@@ -641,7 +697,21 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
         g.globalAlpha = P.arc; g.lineWidth = ew * .2; g.lineCap = 'round';
         g.beginPath(); g.arc(cx, cy + ew * .25, ew * .42, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
       }
+      /* eyebrows: hop on beats when calm, right one goes up when curious */
+      g.globalAlpha = 1; g.lineWidth = W * .022; g.lineCap = 'round';
+      const hop = bounce * .6, eyeTop = cy - Math.max(eh, H * .12) / 2;
+      const by = P.by + hop + (dir === -1 ? P.bs * .55 : 0) + (S.mood === 'dizzy' ? Math.sin(now / 200 + dir) * .3 : 0);
+      brow(g, cx, eyeTop, ew, H, dir, by, P.bt, P.ba);
     });
+    if (P.h < .2) { /* sleepy: little floating z's */
+      g.shadowBlur = 0; g.fillStyle = col; g.font = '600 ' + Math.round(H * .07) + 'px system-ui,sans-serif';
+      for (let i = 0; i < 3; i++) {
+        const ph = ((now / 2200) + i / 3) % 1;
+        g.globalAlpha = Math.sin(ph * Math.PI) * .8;
+        g.fillText('z', W * (.8 + ph * .08), H * (.32 - ph * .22));
+      }
+      g.globalAlpha = 1;
+    }
     g.globalAlpha = 1; g.shadowBlur = W * .02; g.lineWidth = W * .012; g.lineCap = 'round';
     const mx = W / 2, my = H * .8, mw = W * (.07 + .05 * P.open);
     if (P.open > .35) {
@@ -715,6 +785,10 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
           rr(g, cx - ew / 2 + i * bw * 1.5, cy - h / 2, bw, h, bw / 2); g.fill();
         }
       });
+    }
+    if (st !== 1) {
+      g.lineWidth = W * .02;
+      eyes.forEach((cx, i) => brow(g, cx, cy - ew * .55, ew, H, i ? -1 : 1, .6 + beat * 1.3, (M.n % 4 === 2 ? (i ? .5 : -.5) : -.15), .6));
     }
     const open = clamp(M.loud * 5 + beat * .6, 0, 1), mx = W / 2, my = H * .8, mw = W * .1;
     g.lineWidth = W * .012; g.fillStyle = col;
@@ -791,7 +865,7 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
   });
 
   /* ---------- phone sensors ---------- */
-  const phone = { on: false, last: 0, started: 0, warned: false, init: false, base: [0, 0, 0], fwd: 0, lat: 0 };
+  const phone = { vert: 0, on: false, last: 0, started: 0, warned: false, init: false, base: [0, 0, 0], fwd: 0, lat: 0 };
   function onMotion(e) {
     const a = e.acceleration, ag = e.accelerationIncludingGravity;
     let v = null;
@@ -804,11 +878,19 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     }
     if (!v) return;
     phone.last = performance.now();
-    let fwd, lat;
-    if ($('#mount').value === 'flat') { fwd = v[1]; lat = v[0]; } else { fwd = -v[2]; lat = v[0]; }
+    let fwd, lat, vert;
+    const mount = $('#mount').value;
+    if (mount === 'flat') { fwd = v[1]; lat = v[0]; vert = v[2]; }
+    else if (mount === 'windshield') {
+      /* landscape, screen facing the seats: screen-out (z) points backward, the long edge runs across the car */
+      const ang = (screen.orientation && screen.orientation.angle != null) ? screen.orientation.angle : (window.orientation || 0);
+      fwd = -v[2];
+      lat = ang === 90 ? -v[1] : (ang === 270 || ang === -90) ? v[1] : v[0];
+      vert = ang === 90 ? v[0] : (ang === 270 || ang === -90) ? -v[0] : v[1];
+    } else { fwd = -v[2]; lat = v[0]; vert = v[1]; }
     if ($('#flipFB').checked) fwd = -fwd;
     if ($('#flipLR').checked) lat = -lat;
-    phone.fwd = fwd / 9.81; phone.lat = lat / 9.81;
+    phone.fwd = fwd / 9.81; phone.lat = lat / 9.81; phone.vert = vert / 9.81;
   }
   function phoneOff(msg) {
     window.removeEventListener('devicemotion', onMotion);
@@ -830,20 +912,68 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     $('#phoneMsg').textContent = 'Listening. Shake the phone gently to test, then mount it and drive.';
   });
 
+  /* ---------- full-screen face ---------- */
+  let wakeLock = null, fsOn = false, hintT = 0;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator && fsOn) { wakeLock = await navigator.wakeLock.request('screen'); } } catch (e) { /* not allowed here */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (fsOn && document.visibilityState === 'visible') keepAwake(); });
+  async function enterFs() {
+    fsOn = true; document.body.classList.add('fs');
+    const el = document.documentElement;
+    try { if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' }); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } catch (e) {}
+    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch (e) { /* iPhone and desktops cannot lock */ }
+    keepAwake();
+    const h = $('#fsHint'); h.style.opacity = 1; clearTimeout(hintT); hintT = setTimeout(() => { h.style.opacity = 0; }, 3000);
+  }
+  function exitFs() {
+    if (!fsOn) return;
+    fsOn = false; document.body.classList.remove('fs');
+    try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null;
+    try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+    try { if (document.fullscreenElement) document.exitFullscreen(); else if (document.webkitFullscreenElement) document.webkitExitFullscreen(); } catch (e) {}
+  }
+  $('#fsBtn').addEventListener('click', enterFs);
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsOn) exitFs(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') exitFs(); });
+  let lastTap = 0, pressT = 0;
+  faceC.addEventListener('pointerdown', () => {
+    if (!fsOn) return;
+    const now = performance.now();
+    if (now - lastTap < 350) { exitFs(); lastTap = 0; return; }
+    lastTap = now;
+    pressT = setTimeout(exitFs, 800);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => faceC.addEventListener(ev, () => clearTimeout(pressT)));
+
+  /* ---------- remember settings between visits ---------- */
+  const KEEP = ['#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel'];
+  try {
+    const saved = JSON.parse(localStorage.getItem('dashBuddy') || '{}');
+    KEEP.forEach(id => {
+      const el = $(id); if (!el || !(id in saved)) return;
+      if (el.type === 'checkbox') el.checked = saved[id]; else el.value = saved[id];
+      if (el.tagName === 'SELECT' && el.selectedIndex < 0) el.selectedIndex = 0; /* an option that no longer exists */
+      el.dispatchEvent(new Event('input'));
+    });
+  } catch (e) {}
+  const store = () => { try { const o = {}; KEEP.forEach(id => { const el = $(id); o[id] = el.type === 'checkbox' ? el.checked : el.value; }); localStorage.setItem('dashBuddy', JSON.stringify(o)); } catch (e) {} };
+  KEEP.forEach(id => { $(id).addEventListener('change', store); $(id).addEventListener('input', store); });
+
   /* ---------- main loop ---------- */
   function frame(now) {
     CS = getComputedStyle(document.documentElement);
     if (phone.on) {
-      if (phone.last) { S.tax = clamp(phone.fwd, -1, 1); S.tay = clamp(phone.lat, -1, 1); }
+      if (phone.last) { S.tax = clamp(phone.fwd, -1, 1); S.tay = clamp(phone.lat, -1, 1); S.tvz = clamp(phone.vert, -1.5, 1.5); }
       else if (!phone.warned && now - phone.started > 2500) {
         phone.warned = true;
         $('#phoneMsg').textContent = 'No sensor data arrived. Phone sensors need a phone and a page opened over https. This view blocks them.';
       }
     } else if (S.scen && !S.drag) {
       const sc = SCEN[S.scen.k], t = (now - S.scen.t0) / 1000;
-      if (t > sc.dur) { S.scen = null; S.tax = 0; S.tay = 0; } else { const v = sc.f(t); S.tax = v[0]; S.tay = v[1]; }
+      if (t > sc.dur) { S.scen = null; S.tax = 0; S.tay = 0; S.tvz = 0; } else { const v = sc.f(t); S.tax = v[0]; S.tay = v[1]; S.tvz = v[2] || 0; }
     }
-    S.ax += (S.tax - S.ax) * .22; S.ay += (S.tay - S.ay) * .22;
+    S.ax += (S.tax - S.ax) * .22; S.ay += (S.tay - S.ay) * .22; S.vz += (S.tvz - S.vz) * .4;
     analyse(now); think(now); drawFace(now); drawPad();
     if (frameN % 2 === 0) { HIST.push([S.ax, S.ay]); if (HIST.length > HN) HIST.shift(); }
     drawStrip();

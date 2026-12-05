@@ -12,8 +12,14 @@ This repository holds the browser **digital twin**: a simulator of Dash Buddy's 
 3. Allow motion (and microphone, for music mode) when asked.
 4. Mount the phone on the dashboard and drive. Sensors only work over https, which GitHub Pages provides.
 
+## Faces
+Eyebrows on every face. Moods: idle, happy (music playing), curious (gentle turns, head tilts), uneasy, surprised (speed bumps), scared (hard brake or launch), relieved, angry (sharp turns), dizzy (three sharp turns in 20 s), sleepy (40 s of nothing) and vibe mode with six music looks.
+
+## Full-screen face on a spare phone
+Mount the phone in landscape on the windshield, screen facing the seats, and pick **Windshield** as the mount. Turn on sensors, mic and sound, then tap **Full-screen face**. The screen stays awake. Double-tap or long-press the face to exit. Settings are remembered on that phone.
+
 ## Sounds and voice
-By default Dash Buddy talks in synthesised robot chirps, with a crunchy effect for each moment (startup, brake, accel, turn, vibe). Recorded clips replace them: see [audio/README.md](audio/README.md), or use **Load my clips** on the page to try files locally.
+By default Dash Buddy talks with recorded cartoon-robot voice clips (browser speech and effects-only are also in the Voice menu), with a crunchy effect for each moment (startup, brake, accel, turn, vibe). Recorded clips replace them: see [audio/README.md](audio/README.md), or use **Load my clips** on the page to try files locally.
 
 ## Roadmap
 - Port the logic to an ESP32 in C++ with an MPU6050 IMU and a small display
