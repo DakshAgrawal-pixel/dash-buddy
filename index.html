@@ -90,7 +90,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
 <div class="wrap">
   <header>
     <h1>Dash Buddy</h1>
-    <span class="sub">v7 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
+    <span class="sub">v8 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
   </header>
 
   <div class="cols">
@@ -114,6 +114,10 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
           </select>
           <label class="btn">Load my clips<input id="clipFiles" type="file" accept="audio/*" multiple></label>
           <button id="testBtn">Test sounds</button>
+        </div>
+        <div class="row phone" style="margin-top:8px">
+          <label><input type="checkbox" id="swearChk"> Swearing mode (sharp turns, high g)</label>
+          <label><input type="checkbox" id="sassChk"> Sassy mode (roasts you when things are calm)</label>
         </div>
         <div class="row" style="margin-top:8px">
           <button id="fsBtn">Full-screen face</button>
@@ -570,7 +574,9 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       S.after = turnTimes.length >= 3 ? { mood: 'dizzy', until: S.until + 3500 } : null;
       if (S.after) turnTimes.length = 0;
     } else S.after = { mood: 'relieved', until: S.until + 1600 };
-    const LL = Lx().lines, pool = kind === 'angry' ? LL.turn : (S.ax > 0 ? LL.accel : LL.brake);
+    let LL = Lx().lines;
+    if ($('#swearChk').checked) LL = SWEAR[$('#langSel').value === 'hi' ? 'hi' : 'en'];
+    const pool = kind === 'angry' ? LL.turn : (S.ax > 0 ? LL.accel : LL.brake);
     const text = pool[Math.floor(Math.random() * pool.length)];
     say(text, kind, kind === 'angry' ? 'turn' : (S.ax > 0 ? 'accel' : 'brake'));
     const what = kind === 'angry' ? 'Sharp turn' : (S.ax > 0 ? 'Hard acceleration' : 'Hard braking');
@@ -601,6 +607,11 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       else S.mood = 'idle';
     }
     if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx) { lastVibeTalk = now; say(Lx().vlines[Math.floor(M.n / 6) % 6], 'idle', 'vibe'); } }
+    if ($('#sassChk').checked && now > bubbleUntil && now > voiceBusy && now - lastSass > 45000 && now - lastActive < 40000 &&
+        (S.mood === 'idle' || S.mood === 'happy' || S.mood === 'curious')) {
+      lastSass = now; const pool = SASS[$('#langSel').value === 'hi' ? 'hi' : 'en'];
+      say(pool[Math.floor(Math.random() * pool.length)], 'idle'); log('Sassy: ' + $('#bubble').textContent);
+    }
     if (now > bubbleUntil) {
       const want = S.mood === 'vibe' ? Lx().vlines[Math.floor(M.n / 6) % 6] : (Lx().blines[S.mood] || null);
       if (want && $('#bubble').textContent !== want) {
@@ -753,6 +764,26 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     start: 'Dash Buddy ready. Aaram se chalana, bhai.'
   };
   const Lx = () => ($('#langSel').value === 'hi' ? HI : EN);
+  /* swearing mode: crude bhai-banter for sharp turns and big g. Never aimed at any group. */
+  const SWEAR = {
+    en: {
+      turn: ['What the hell was that, you clown?!', 'Are you out of your damn mind?!', 'Bloody hell! It is a steering wheel, not a fidget spinner!', 'Holy crap, my circuits just left the chat!'],
+      brake: ['Damn it! My face hit the glass!', 'What the hell! Warn a bot, you maniac!', 'Holy crap, that was a brake, not a crash test!'],
+      accel: ['Holy crap! Who lit your pants on fire?!', 'Easy, you lunatic! My bolts are rattling!', 'Damn, man! I left my eyebrows back there!']
+    },
+    hi: {
+      turn: ['Abe saale, gaadi chala raha hai ya bhains?!', 'Kya kar raha hai be, ullu ke patthe!', 'Abe gadhe, steering hai, joystick nahi!', 'Teri toh! Dheere mod na, kamine!'],
+      brake: ['Abe chomu, brake pyaar se dabate hain!', 'Abey nalayak, mera chehra shishe pe chipak gaya!', 'Kya be, crash test chal raha hai kya?!'],
+      accel: ['Abe pagal, rocket hai kya yeh?!', 'Saale, meri battery hila di!', 'Abe dheere, kamine, mere nut bolt khul gaye!']
+    }
+  };
+  /* sassy mode: roasts the driver when things are calm. It never tells anyone to drive faster or riskier. */
+  const SASS = {
+    en: ['This playlist? Bold choice. Wrong, but bold.', 'Sit up straight. You look like a question mark.', 'Honking will not teleport us, champ.', 'Same route again? Wow, such adventure.', 'I have seen screensavers with more personality.', 'Is that a snack wrapper on the seat? Classy.', 'You call that singing? My speaker is crying.', 'Nice parking skills earlier. Truly abstract art.'],
+    hi: ['Yeh gaane? Bhai, taste ka kya hua?', 'Seedha baith, question mark lag raha hai.', 'Horn bajaane se gaadi udegi nahi, hero.', 'Phir wahi raasta? Kitna adventure hai yaar.', 'Tere se zyada personality toh screensaver mein hai.', 'Seat pe chips ka packet? Wah, kya class hai.', 'Isko gaana kehte ho? Mera speaker ro raha hai.', 'Parking dekhi thi teri. Modern art thi bilkul.']
+  };
+  let lastSass = -30000;
+  $('#sassChk').addEventListener('change', () => { lastSass = performance.now() - 30000; }); /* first roast about 15 s after switching on */
   let gaze = 0;
   function star(g, cx, cy, r, rot) {
     g.beginPath();
@@ -975,7 +1006,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => faceC.addEventListener(ev, () => clearTimeout(pressT)));
 
   /* ---------- remember settings between visits ---------- */
-  const KEEP = ['#langSel', '#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel'];
+  const KEEP = ['#swearChk', '#sassChk', '#langSel', '#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel'];
   try {
     const saved = JSON.parse(localStorage.getItem('dashBuddy') || '{}');
     KEEP.forEach(id => {
