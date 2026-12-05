@@ -99,7 +99,8 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
         <div class="row" style="margin-top:12px">
           <button id="soundBtn" aria-pressed="false">Sound: off</button>
           <select id="voiceSel" aria-label="Robot voice">
-            <option value="chirp" selected>Voice: robot chirps</option>
+            <option value="robot" selected>Voice: cartoon robot</option>
+            <option value="chirp">Voice: robot chirps</option>
             <option value="speech">Voice: browser speech</option>
             <option value="none">Voice: effects only</option>
           </select>
@@ -255,7 +256,17 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
      otherwise a synthesised chirp sound. Kinds: startup, brake, accel, turn, vibe. */
   const CLIP_KINDS = ['startup', 'brake', 'accel', 'turn', 'vibe'];
   const clips = { startup: [], brake: [], accel: [], turn: [], vibe: [] };
-  let fxBus, voiceBusy = 0;
+  let fxBus, voiceBusy = 0, lastVibeTalk = 0;
+  const lineVoice = {}; /* spoken line text -> decoded recorded voice clip */
+  function voiceLine(text, delay) {
+    const b = lineVoice[text];
+    if (!b || !actx) return false;
+    const src = actx.createBufferSource(), g = actx.createGain();
+    src.buffer = b; g.gain.value = 1.1; src.connect(g); g.connect(master);
+    src.start(actx.currentTime + delay);
+    voiceBusy = performance.now() + (delay + b.duration) * 1000;
+    return true;
+  }
 
   function crusher(bits) {
     const n = 2048, c = new Float32Array(n), q = Math.pow(2, bits - 1);
@@ -362,7 +373,8 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
     const len = fxKind ? playFx(fxKind) : 0;
     if (len < 0) return; /* a recorded clip carries the voice */
     const mode = $('#voiceSel').value;
-    if (mode === 'chirp') { fxSetup(); chirpTalk(text, kind, len + .05); }
+    if (mode === 'robot' && voiceLine(text, len + .05)) return;
+    if (mode === 'chirp' || mode === 'robot') { fxSetup(); chirpTalk(text, kind, len + .05); }
     else if (mode === 'speech' && 'speechSynthesis' in window) {
       setTimeout(() => {
         try {
@@ -400,6 +412,18 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
       }
       clipSummary();
     } catch (e) { /* no clips on this site, synth sounds are used */ }
+    try {
+      const r = await fetch('audio/lines.json', { cache: 'no-cache' });
+      if (!r.ok) return;
+      const man = await r.json();
+      await Promise.all(Object.entries(man).map(async ([text, f]) => {
+        try {
+          const a = await fetch('audio/' + f); if (!a.ok) return;
+          const buf = await a.arrayBuffer();
+          lineVoice[text] = await new Promise((res, rej) => actx.decodeAudioData(buf, res, rej));
+        } catch (e) {}
+      }));
+    } catch (e) { /* no recorded voice, chirp talk is used */ }
   }
   $('#clipFiles').addEventListener('change', async e => {
     if (!initAudio()) return;
@@ -416,8 +440,8 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
   $('#testBtn').addEventListener('click', () => {
     if (!S.sound) $('#soundBtn').click();
     initAudio(); fxSetup();
-    const seq = [['startup', 'Dash Buddy online.', 'idle'], ['accel', 'Too fast! Too fast!', 'scared'], ['brake', 'Brakes! Brakes!', 'scared'], ['turn', 'What are you doing?!', 'angry'], ['vibe', 'Oh, this one slaps.', 'idle']];
-    seq.forEach(([k, txt, md], i) => setTimeout(() => { voiceBusy = 0; say(txt, md, k); }, i * 2600));
+    const seq = [['startup', 'Dash Buddy online. Drive nicely.', 'idle'], ['accel', 'Too fast! Too fast!', 'scared'], ['brake', 'Brakes! Brakes! Aaaah!', 'scared'], ['turn', 'What are you doing?!', 'angry'], ['vibe', 'Oh, this one slaps.', 'idle']];
+    seq.forEach(([k, txt, md], i) => setTimeout(() => { voiceBusy = 0; say(txt, md, k); }, i * 3600));
   });
 
   /* demo hip-hop loop: 90 BPM, 16 steps */
@@ -544,10 +568,16 @@ select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid v
       const mag = Math.hypot(S.ax, S.ay);
       S.mood = mag > cfg.calm ? 'unease' : (M.vibe ? 'vibe' : 'idle');
     }
-    if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx) playFx('vibe'); }
+    if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx) { lastVibeTalk = now; say(VLINES[Math.floor(M.n / 6) % 6], 'idle', 'vibe'); } }
     if (now > bubbleUntil) {
       const want = S.mood === 'vibe' ? VLINES[Math.floor(M.n / 6) % 6] : (S.mood === 'idle' ? 'Waiting for the road.' : null);
-      if (want && $('#bubble').textContent !== want) $('#bubble').textContent = want;
+      if (want && $('#bubble').textContent !== want) {
+        $('#bubble').textContent = want;
+        /* talk over the music now and then, not on every change */
+        if (S.mood === 'vibe' && S.sound && actx && now - lastVibeTalk > 20000 && $('#voiceSel').value === 'robot' && now > voiceBusy) {
+          lastVibeTalk = now; voiceLine(want, 0);
+        }
+      }
     }
     prevMood = S.mood;
   }
