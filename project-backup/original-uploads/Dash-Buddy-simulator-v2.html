@@ -1,0 +1,701 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0"><title>Dash Buddy Digital Twin</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: robot screen + music on the left, drive input + tuning + log on the right. Screen stays dark in both themes, like the real display. */
+:root{
+  --bg:#f2f4f6; --surface:#ffffff; --fg:#10161d; --muted:#5a6572; --line:#d8dee4;
+  --accent:#007c8a; --hot:#d9480f; --ok:#1f8a4c; --screen:#070b12;
+  --font-head:'Space Grotesk',system-ui,sans-serif;
+  --font-body:'Inter',system-ui,sans-serif;
+  --font-mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0c1117; --surface:#141b23; --fg:#e7edf3; --muted:#8d99a7; --line:#25303d;
+    --accent:#4fd3e0; --hot:#ff8a3d; --ok:#4cc582; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0c1117; --surface:#141b23; --fg:#e7edf3; --muted:#8d99a7; --line:#25303d;
+  --accent:#4fd3e0; --hot:#ff8a3d; --ok:#4cc582; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--fg); font:14px/1.5 var(--font-body);
+  padding-block:20px 32px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+.wrap{max-width:1120px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin-bottom:16px}
+h1{font:700 26px/1.1 var(--font-head);margin:0;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13px}
+h2{font:600 11px/1 var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:880px){.cols{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.bezel{position:relative;background:var(--screen);border-radius:14px;padding:10px;border:1px solid var(--line);box-shadow:inset 0 0 0 3px #131a24}
+.bezel::after{content:"";position:absolute;inset:10px;border-radius:6px;pointer-events:none;
+  background:repeating-linear-gradient(to bottom,rgba(255,255,255,.035) 0 1px,transparent 1px 4px)}
+#face{display:block;width:100%;aspect-ratio:16/10;border-radius:6px}
+.caption{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px;min-height:30px}
+.tag{font:500 11px/1 var(--font-mono);letter-spacing:.1em;padding:6px 9px;border-radius:5px;border:1px solid var(--line);color:var(--fg);text-transform:uppercase}
+.tag[data-m="scared"],.tag[data-m="angry"]{border-color:var(--hot);color:var(--hot)}
+.tag[data-m="vibe"]{border-color:var(--accent);color:var(--accent)}
+#bubble{font-weight:500;min-width:0;overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.btn{
+  font:500 13px/1 var(--font-body);color:var(--fg);background:transparent;border:1px solid var(--line);
+  border-radius:7px;padding:10px 12px;cursor:pointer;
+}
+button:hover,.btn:hover{border-color:var(--accent)}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+button:focus-visible,.btn:focus-within,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn input{position:absolute;opacity:0;width:1px;height:1px}
+.btn{display:inline-block;position:relative}
+.note{color:var(--muted);font-size:12.5px;margin:10px 0 0}
+#pad{display:block;width:100%;max-width:340px;aspect-ratio:1;margin:0 auto 12px;touch-action:none;cursor:crosshair;border:1px solid var(--line);border-radius:8px}
+.read{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.read div{border:1px solid var(--line);border-radius:7px;padding:8px 10px}
+.read b{display:block;font:500 18px/1.2 var(--font-mono);font-variant-numeric:tabular-nums}
+.read span{font-size:11px;color:var(--muted)}
+.meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:10px 0 6px}
+.meter i{display:block;height:100%;width:0;background:var(--accent)}
+.stat{display:flex;flex-wrap:wrap;gap:4px 16px;font:400 12px/1.4 var(--font-mono);color:var(--muted)}
+.slider{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;margin-bottom:12px}
+.slider label{font-weight:500}
+.slider output{font:500 13px var(--font-mono);font-variant-numeric:tabular-nums}
+.slider input{grid-column:1/-1;width:100%;accent-color:var(--accent)}
+.slider small{grid-column:1/-1;color:var(--muted);font-size:12px}
+#strip{display:block;width:100%;height:110px;border:1px solid var(--line);border-radius:8px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+#log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+#log li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px}
+#log time{font:400 12px var(--font-mono);color:var(--muted)}
+pre{margin:0;padding:12px;border:1px solid var(--line);border-radius:8px;font:400 12px/1.6 var(--font-mono);overflow-x:auto;color:var(--fg)}
+audio{width:100%;margin-top:10px}
+select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:9px 10px;max-width:100%}
+.phone label{display:inline-flex;align-items:center;gap:6px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Dash Buddy</h1>
+    <span class="sub">Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
+  </header>
+
+  <div class="cols">
+    <div class="col">
+      <section class="panel" aria-label="Robot screen">
+        <div class="bezel"><canvas id="face" aria-label="Dash Buddy's animated face"></canvas></div>
+        <div class="caption">
+          <span class="tag" id="moodTag" data-m="idle">idle</span>
+          <span id="bubble" aria-live="polite">Waiting for the road.</span>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button id="soundBtn" aria-pressed="false">Sound: off</button>
+        </div>
+        <p class="note">Voice and sound effects play only after you turn sound on. The speech uses your browser's built-in voice; the real build will play stored audio clips.</p>
+      </section>
+
+      <section class="panel" aria-label="Music">
+        <h2>Music reaction</h2>
+        <div class="row">
+          <button id="demoBtn" aria-pressed="false">Play demo beat</button>
+          <label class="btn">Load a song<input id="songFile" type="file" accept="audio/*"></label>
+          <button id="micBtn" aria-pressed="false">Use microphone</button>
+          <button id="stopBtn">Stop</button>
+        </div>
+        <audio id="player" controls hidden></audio>
+        <div class="meter" aria-hidden="true"><i id="bassBar"></i></div>
+        <div class="stat">
+          <span>Source: <b id="srcName">none</b></span>
+          <span>Bass: <b id="bassVal">0.00</b></span>
+          <span>Beats, last 5 s: <b id="beatVal">0</b></span>
+          <span>Vibe: <b id="vibeVal">off</b></span>
+        </div>
+        <p class="note" id="srcMsg">The eyes bounce on strong bass hits. Heavy, steady bass for a few seconds switches Dash Buddy into vibe mode. Genre is not identified; the ESP32 version works the same way.</p>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="panel" aria-label="Drive input">
+        <h2>Drive input</h2>
+        <canvas id="pad" role="img" aria-label="G-force pad. Drag to simulate acceleration, braking and turns."></canvas>
+        <div class="read">
+          <div><b id="rAx">+0.00</b><span>accel / brake (g)</span></div>
+          <div><b id="rAy">+0.00</b><span>lateral (g)</span></div>
+          <div><b id="rMag">0.00</b><span>total (g)</span></div>
+        </div>
+        <div class="row">
+          <button data-s="smooth">Smooth drive</button>
+          <button data-s="gentle">Gentle brake</button>
+          <button data-s="brake">Hard brake</button>
+          <button data-s="launch">Launch</button>
+          <button data-s="turn">Sharp turn</button>
+          <button data-s="bump">Speed bump</button>
+          <button data-s="chaos">Chaos</button>
+        </div>
+        <p class="note">Drag the dot yourself or run a scenario. Up is acceleration, down is braking, sideways is a turn. On the real device, the MPU6050 supplies these same two numbers.</p>
+        <div class="phone">
+          <h2 style="margin-top:18px">Phone sensors</h2>
+          <div class="row">
+            <button id="phoneBtn" aria-pressed="false">Use phone sensors</button>
+            <select id="mount" aria-label="How the phone is mounted">
+              <option value="upright">Upright, screen facing me</option>
+              <option value="flat">Flat, screen up, top toward the front</option>
+            </select>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <label><input type="checkbox" id="flipFB"> Flip forward / back</label>
+            <label><input type="checkbox" id="flipLR"> Flip left / right</label>
+          </div>
+          <p class="note" id="phoneMsg">Works only on a phone, with this page opened over https. Mount the phone, tap the button, then drive. If braking shows as acceleration, tick Flip forward / back.</p>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Tuning">
+        <h2>Tuning</h2>
+        <div class="slider"><label for="sCalm">Ignore below</label><output id="oCalm">0.12 g</output>
+          <input id="sCalm" type="range" min="0.05" max="0.25" step="0.01" value="0.12"><small>Under this, Buddy stays relaxed. Between this and the hard limit he gets nervous.</small></div>
+        <div class="slider"><label for="sHard">Hard brake / launch</label><output id="oHard">0.30 g</output>
+          <input id="sHard" type="range" min="0.2" max="0.6" step="0.01" value="0.30"><small>Past this, he screams.</small></div>
+        <div class="slider"><label for="sTurn">Sharp turn</label><output id="oTurn">0.28 g</output>
+          <input id="sTurn" type="range" min="0.2" max="0.6" step="0.01" value="0.28"><small>Past this sideways, he complains.</small></div>
+        <canvas id="strip" aria-label="Last ten seconds of acceleration and lateral force"></canvas>
+        <div class="legend">
+          <span><i style="background:var(--accent)"></i>accel / brake</span>
+          <span><i style="background:var(--hot)"></i>lateral</span>
+          <span>last 10 s</span>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Events and config">
+        <h2>Event log</h2>
+        <ul id="log"><li><time>--:--:--</time><span>Nothing yet. Run a scenario.</span></li></ul>
+        <h2 style="margin-top:18px">Firmware constants</h2>
+        <pre id="cfgOut"></pre>
+        <div class="row" style="margin-top:10px"><button id="copyBtn">Copy</button><span class="sub" id="copyMsg"></span></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const cfg = { calm: .12, hard: .30, turn: .28 };
+  const HOLD = 1400, COOL = 2600, RANGE = .8;
+  const S = { ax: 0, ay: 0, tax: 0, tay: 0, mood: 'idle', until: 0, cool: 0, scen: null, drag: false, sound: false };
+  const M = { n: 0, bass: 0, loud: 0, beats: [], last: 0, pulse: 0, active: false, vibe: false, hist: [], src: 'none' };
+  let dpr = 1, frameN = 0, prevMood = 'idle', lastVibeLog = 0, bubbleUntil = 0;
+
+  /* ---------- scenarios (g-force over time) ---------- */
+  const pulse = (t, a, b, v, r = .15) => v * clamp((t - a) / r, 0, 1) * clamp((b - t) / r, 0, 1);
+  const SCEN = {
+    smooth: { dur: 6, f: t => [.05 * Math.sin(t * 1.7), .06 * Math.sin(t * .8)] },
+    gentle: { dur: 2.5, f: t => [pulse(t, .3, 1.6, -.2, .3), 0] },
+    brake:  { dur: 2.5, f: t => [pulse(t, .4, 1.5, -.62), 0] },
+    launch: { dur: 2.5, f: t => [pulse(t, .4, 1.4, .55), 0] },
+    turn:   { dur: 3,   f: t => [0, pulse(t, .5, 2, .55, .3)] },
+    bump:   { dur: 1.5, f: t => [pulse(t, .3, .5, .42, .08) + pulse(t, .55, .75, -.36, .08), 0] },
+    chaos:  { dur: 7,   f: t => [.55 * Math.sin(t * 3.1) * Math.sin(t * .7), .5 * Math.sin(t * 2.3 + 1)] }
+  };
+  document.querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => {
+    S.scen = { k: b.dataset.s, t0: performance.now() };
+  }));
+
+  /* ---------- pad input ---------- */
+  const padC = $('#pad'), faceC = $('#face'), stripC = $('#strip');
+  function padMove(e) {
+    const r = padC.getBoundingClientRect();
+    const nx = clamp((e.clientX - r.left) / r.width * 2 - 1, -1, 1);
+    const ny = clamp(1 - (e.clientY - r.top) / r.height * 2, -1, 1);
+    S.tay = nx * RANGE; S.tax = ny * RANGE;
+  }
+  padC.addEventListener('pointerdown', e => { if (phone.on) return; S.drag = true; S.scen = null; padC.setPointerCapture(e.pointerId); padMove(e); });
+  padC.addEventListener('pointermove', e => { if (S.drag) padMove(e); });
+  const padUp = () => { if (S.drag) { S.drag = false; S.tax = 0; S.tay = 0; } };
+  padC.addEventListener('pointerup', padUp);
+  padC.addEventListener('pointercancel', padUp);
+
+  /* ---------- audio ---------- */
+  let actx, master, analyser, fdata, musicBus, mediaEl, mediaSrc, micStream, micSrc, noiseBuf;
+  let demoTimer = null, demoNext = 0, demoStep = 0;
+
+  function initAudio() {
+    if (actx) { if (actx.state === 'suspended') actx.resume(); return true; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    actx = new AC();
+    master = actx.createGain(); master.gain.value = .9; master.connect(actx.destination);
+    analyser = actx.createAnalyser(); analyser.fftSize = 1024; analyser.smoothingTimeConstant = .5;
+    fdata = new Uint8Array(analyser.frequencyBinCount);
+    musicBus = actx.createGain(); musicBus.connect(analyser); musicBus.connect(master);
+    mediaEl = $('#player'); mediaSrc = actx.createMediaElementSource(mediaEl); mediaSrc.connect(musicBus);
+    noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return true;
+  }
+
+  function voiceFx(kind) {
+    if (!S.sound || !actx) return;
+    const t = actx.currentTime;
+    const o = actx.createOscillator(), g = actx.createGain(), f = actx.createBiquadFilter();
+    const l = actx.createOscillator(), lg = actx.createGain();
+    o.type = 'sawtooth'; f.type = 'bandpass'; f.Q.value = 1.2;
+    if (kind === 'scared') {
+      f.frequency.value = 1300;
+      o.frequency.setValueAtTime(420, t);
+      o.frequency.exponentialRampToValueAtTime(980, t + .25);
+      o.frequency.exponentialRampToValueAtTime(330, t + .9);
+      l.frequency.value = 14; lg.gain.value = 40;
+    } else {
+      f.frequency.value = 700;
+      o.frequency.setValueAtTime(220, t);
+      o.frequency.exponentialRampToValueAtTime(110, t + .5);
+      l.frequency.value = 6; lg.gain.value = 12;
+    }
+    l.connect(lg); lg.connect(o.frequency);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.35, t + .05); g.gain.exponentialRampToValueAtTime(.001, t + .95);
+    o.connect(f); f.connect(g); g.connect(master);
+    o.start(t); l.start(t); o.stop(t + 1); l.stop(t + 1);
+  }
+
+  function say(text, kind) {
+    $('#bubble').textContent = text; bubbleUntil = performance.now() + 2600;
+    if (!S.sound || !('speechSynthesis' in window)) return;
+    setTimeout(() => {
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.pitch = kind === 'angry' ? .8 : 1.7; u.rate = kind === 'angry' ? 1.05 : 1.25;
+        speechSynthesis.speak(u);
+      } catch (e) { /* speech not available in this view */ }
+    }, 300);
+  }
+
+  /* demo hip-hop loop: 90 BPM, 16 steps */
+  function noiseHit(t, hp, vol, dec) {
+    const s = actx.createBufferSource(); s.buffer = noiseBuf;
+    const f = actx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+    const g = actx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dec);
+    s.connect(f); f.connect(g); g.connect(musicBus); s.start(t); s.stop(t + dec + .02);
+  }
+  function kick(t) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(42, t + .14);
+    g.gain.setValueAtTime(.95, t); g.gain.exponentialRampToValueAtTime(.001, t + .4);
+    o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + .45);
+  }
+  function sub(t, hz) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = hz; g.gain.setValueAtTime(.5, t); g.gain.exponentialRampToValueAtTime(.001, t + .5);
+    o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + .55);
+  }
+  function playStep(i, t) {
+    if (i === 0 || i === 8 || i === 10) kick(t);
+    if (i === 0) sub(t, 55);
+    if (i === 10) sub(t, 49);
+    if (i === 4 || i === 12) noiseHit(t, 1500, .45, .16);
+    if (i % 2 === 0) noiseHit(t, 7000, .12, .04);
+  }
+  function demoTick() {
+    const stepLen = 60 / 90 / 4;
+    while (demoNext < actx.currentTime + .12) { playStep(demoStep % 16, demoNext); demoNext += stepLen; demoStep++; }
+  }
+
+  function setSrc(name, msg) {
+    M.src = name; $('#srcName').textContent = name;
+    $('#demoBtn').setAttribute('aria-pressed', String(name === 'demo beat'));
+    $('#micBtn').setAttribute('aria-pressed', String(name === 'microphone'));
+    $('#player').hidden = name !== 'song';
+    if (msg) $('#srcMsg').textContent = msg;
+  }
+  function stopAll() {
+    if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
+    if (mediaEl) mediaEl.pause();
+    if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+    if (micSrc) { micSrc.disconnect(); micSrc = null; }
+    setSrc('none');
+  }
+  $('#demoBtn').addEventListener('click', () => {
+    if (!initAudio()) return;
+    stopAll();
+    demoNext = actx.currentTime + .05; demoStep = 0;
+    demoTimer = setInterval(demoTick, 25);
+    setSrc('demo beat');
+  });
+  $('#songFile').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0]; if (!f || !initAudio()) return;
+    stopAll();
+    mediaEl.src = URL.createObjectURL(f);
+    mediaEl.play().catch(() => {});
+    setSrc('song');
+  });
+  $('#micBtn').addEventListener('click', async () => {
+    if (!initAudio()) return;
+    stopAll();
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micSrc = actx.createMediaStreamSource(micStream); micSrc.connect(analyser);
+      setSrc('microphone');
+    } catch (err) {
+      setSrc('none', 'The microphone is blocked inside this page. Use the demo beat or load a song here, or open the standalone copy of this file in Chrome to use your mic.');
+    }
+  });
+  $('#stopBtn').addEventListener('click', stopAll);
+  $('#soundBtn').addEventListener('click', () => {
+    S.sound = !S.sound;
+    $('#soundBtn').setAttribute('aria-pressed', String(S.sound));
+    $('#soundBtn').textContent = 'Sound: ' + (S.sound ? 'on' : 'off');
+    if (S.sound) { initAudio(); say('Dash Buddy online. Drive nicely.', 'idle'); } else { try { speechSynthesis.cancel(); } catch (e) {} }
+  });
+
+  /* ---------- music analysis ---------- */
+  function analyse(now) {
+    if (!analyser || M.src === 'none') { M.bass *= .9; M.loud *= .9; M.pulse *= .9; M.active = false; M.vibe = false; M.beats = []; M.hist = []; return; }
+    analyser.getByteFrequencyData(fdata);
+    let b = 0; for (let i = 1; i <= 6; i++) b += fdata[i]; b /= 6 * 255;
+    let l = 0; for (let i = 1; i <= 150; i++) l += fdata[i]; l /= 150 * 255;
+    M.bass = b; M.loud = l;
+    M.hist.push(b); if (M.hist.length > 45) M.hist.shift();
+    const avg = M.hist.reduce((a, c) => a + c, 0) / M.hist.length;
+    if (b > avg * 1.22 && b > .3 && now - M.last > 260) { M.beats.push(now); M.last = now; M.pulse = 1; M.n++; }
+    M.beats = M.beats.filter(t => now - t < 5000);
+    M.pulse *= .9;
+    M.active = l > .03;
+    M.vibe = M.beats.length >= 4;
+  }
+
+  /* ---------- behaviour (this block ports to C++) ---------- */
+  const LINES = {
+    accel: ['Aaaah! Where is the fire?!', 'Whoa! Warn me before you launch!', 'Too fast! Too fast!'],
+    brake: ['Brakes! Brakes! Aaaah!', 'Whoa! Easy on the pedal!', 'I almost left my face behind!'],
+    turn: ['What are you doing?!', 'What the hell, man!', 'Bro, this is not a race track!', 'Easy! I am getting dizzy!']
+  };
+  function log(msg) {
+    const ul = $('#log'); const d = new Date();
+    const li = document.createElement('li'); const t = document.createElement('time'); const s = document.createElement('span');
+    t.textContent = d.toTimeString().slice(0, 8); s.textContent = msg;
+    li.append(t, s); ul.prepend(li);
+    while (ul.children.length > 8) ul.lastChild.remove();
+  }
+  function react(kind, now) {
+    S.mood = kind; S.until = now + HOLD; S.cool = now + COOL;
+    const pool = kind === 'angry' ? LINES.turn : (S.ax > 0 ? LINES.accel : LINES.brake);
+    const text = pool[Math.floor(Math.random() * pool.length)];
+    say(text, kind); voiceFx(kind === 'angry' ? 'angry' : 'scared');
+    const what = kind === 'angry' ? 'Sharp turn' : (S.ax > 0 ? 'Hard acceleration' : 'Hard braking');
+    log(what + ' at ' + Math.max(Math.abs(S.ax), Math.abs(S.ay)).toFixed(2) + ' g. Said: ' + text);
+  }
+  function think(now) {
+    const lon = Math.abs(S.ax), lat = Math.abs(S.ay);
+    if (now > S.cool) {
+      if (lat > cfg.turn && lat > lon * .8) react('angry', now);
+      else if (lon > cfg.hard) react('scared', now);
+    }
+    if (now > S.until) {
+      const mag = Math.hypot(S.ax, S.ay);
+      S.mood = mag > cfg.calm ? 'unease' : (M.vibe ? 'vibe' : 'idle');
+    }
+    if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; }
+    if (now > bubbleUntil) {
+      const want = S.mood === 'vibe' ? VLINES[Math.floor(M.n / 6) % 6] : (S.mood === 'idle' ? 'Waiting for the road.' : null);
+      if (want && $('#bubble').textContent !== want) $('#bubble').textContent = want;
+    }
+    prevMood = S.mood;
+  }
+
+  /* ---------- drawing ---------- */
+  function fit(c) {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const r = c.getBoundingClientRect(), w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  }
+  function rr(g, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  const T = {
+    idle:   { h: .5,  slant: 0,  pupil: .45, curve: .3,   open: 0,  arc: 0, shake: 0,   col: [95, 242, 255] },
+    unease: { h: .66, slant: 0,  pupil: .3,  curve: -.25, open: 0,  arc: 0, shake: .18, col: [255, 214, 102] },
+    scared: { h: 1,   slant: 0,  pupil: .16, curve: 0,    open: 1,  arc: 0, shake: 1,   col: [255, 255, 255] },
+    angry:  { h: .4,  slant: .6, pupil: .5,  curve: -.85, open: .1, arc: 0, shake: .35, col: [255, 80, 60] },
+    vibe:   { h: .55, slant: 0,  pupil: .4,  curve: 1,    open: .25, arc: 1, shake: 0,  col: [80, 255, 140] }
+  };
+  const P = JSON.parse(JSON.stringify(T.idle));
+  let blinkAt = 1500, blinkT = -999;
+  function drawFace(now) {
+    const c = faceC; fit(c); const g = c.getContext('2d'); const W = c.width, H = c.height;
+    const tg = T[S.mood];
+    if (S.mood === 'vibe') tg.col = VPAL[Math.floor(M.n / 4) % VPAL.length];
+    for (const k of ['h', 'slant', 'pupil', 'curve', 'open', 'arc', 'shake']) P[k] += (tg[k] - P[k]) * .16;
+    for (let i = 0; i < 3; i++) P.col[i] += (tg.col[i] - P.col[i]) * .16;
+    if (now > blinkAt) { blinkT = now; blinkAt = now + 2500 + Math.random() * 3000; }
+    const bt = clamp((now - blinkT) / 160, 0, 1);
+    let blink = bt < 1 ? 1 - Math.sin(bt * Math.PI) * .92 : 1;
+    if (S.mood === 'scared') blink = 1;
+    const bounce = S.mood === 'vibe' ? M.pulse : 0;
+    const rock = S.mood === 'vibe' ? Math.sin(now / 1000 * Math.PI * 1.5) * .035 : 0;
+
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#070b12'; g.fillRect(0, 0, W, H);
+    if (S.mood === 'vibe') { drawVibe(g, W, H, now); return; }
+    g.save();
+    g.translate(W / 2, H / 2); g.rotate(rock); g.translate(-W / 2, -H / 2);
+    g.translate((Math.random() - .5) * P.shake * W * .008, (Math.random() - .5) * P.shake * H * .012);
+    const col = 'rgb(' + P.col.map(Math.round).join(',') + ')';
+    const ew = W * .2, eh = H * .5 * P.h * blink * (1 + bounce * .22), cy = H * .4 - bounce * H * .04;
+    g.shadowColor = col; g.shadowBlur = W * .03; g.strokeStyle = col;
+    [[W * .3, 1], [W * .7, -1]].forEach(([cx, dir]) => {
+      g.fillStyle = col;
+      if (P.arc < .99) {
+        g.globalAlpha = 1 - P.arc;
+        rr(g, cx - ew / 2, cy - eh / 2, ew, eh, Math.min(ew, eh) * .35); g.fill();
+        g.shadowBlur = 0; g.fillStyle = '#070b12';
+        const px = cx + clamp(S.ay, -RANGE, RANGE) * ew * .35, py = cy - clamp(S.ax, -RANGE, RANGE) * eh * .15;
+        g.beginPath(); g.arc(px, py, ew * (.05 + .28 * P.pupil), 0, 7); g.fill();
+        if (P.slant > .02) {
+          const top = cy - eh / 2, inner = dir === 1 ? cx + ew / 2 : cx - ew / 2, outer = dir === 1 ? cx - ew / 2 : cx + ew / 2;
+          g.beginPath(); g.moveTo(outer, top - 8); g.lineTo(inner, top - 8); g.lineTo(inner, top + P.slant * eh); g.lineTo(outer, top); g.closePath(); g.fill();
+        }
+        g.shadowBlur = W * .03;
+      }
+      if (P.arc > .01) {
+        g.globalAlpha = P.arc; g.lineWidth = ew * .2; g.lineCap = 'round';
+        g.beginPath(); g.arc(cx, cy + ew * .25, ew * .42, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
+      }
+    });
+    g.globalAlpha = 1; g.shadowBlur = W * .02; g.lineWidth = W * .012; g.lineCap = 'round';
+    const mx = W / 2, my = H * .8, mw = W * (.07 + .05 * P.open);
+    if (P.open > .35) {
+      g.fillStyle = 'rgba(0,0,0,.6)'; g.beginPath(); g.ellipse(mx, my, mw * .6, H * .02 + P.open * H * .07, 0, 0, 7); g.fill(); g.stroke();
+    } else {
+      g.beginPath(); g.moveTo(mx - mw, my); g.quadraticCurveTo(mx, my + P.curve * H * .18, mx + mw, my); g.stroke();
+    }
+    g.restore();
+  }
+
+  /* music routine: six looks that change every six beats, colour changes every four */
+  const VPAL = [[80, 255, 140], [95, 242, 255], [255, 176, 60], [200, 255, 70]];
+  const VLINES = ['Oh, this one slaps.', 'Cool shades, cooler beat.', 'Stars in my eyes.', 'Feel that low end.', 'Winking at the bass.', 'Look at those levels!'];
+  const notes = []; let lastN = 0, gaze = 0;
+  function star(g, cx, cy, r, rot) {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = rot + i * Math.PI / 5 - Math.PI / 2, rad = i % 2 ? r * .45 : r;
+      const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+      if (i) g.lineTo(px, py); else g.moveTo(px, py);
+    }
+    g.closePath();
+  }
+  function drawVibe(g, W, H, now) {
+    const col = 'rgb(' + P.col.map(Math.round).join(',') + ')';
+    const st = Math.floor(M.n / 6) % 6, beat = M.pulse, dir = M.n % 2 ? 1 : -1;
+    gaze += (dir - gaze) * .25;
+    if (M.n !== lastN) {
+      lastN = M.n;
+      notes.push({ x: .15 + Math.random() * .7, y: .72, vx: dir * (.02 + Math.random() * .05), vy: -(.22 + Math.random() * .2), life: 1 });
+      if (notes.length > 14) notes.shift();
+    }
+    g.fillStyle = col; g.globalAlpha = beat * .12; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
+    g.save();
+    g.translate(W / 2, H * .45); g.rotate(gaze * .04 * (.4 + beat) + Math.sin(now / 700) * .015); g.translate(-W / 2, -H * .45 + beat * H * .03);
+    g.shadowColor = col; g.shadowBlur = W * .03; g.strokeStyle = col; g.fillStyle = col; g.lineCap = 'round'; g.lineJoin = 'round';
+    const ew = W * .2, cy = H * .4, L = W * .3, R = W * .7, k = 1 + beat * .25, eyes = [L, R];
+    if (st === 0) {
+      g.lineWidth = ew * .2;
+      eyes.forEach(cx => { g.beginPath(); g.arc(cx, cy + ew * .25, ew * .42 * k, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); });
+    } else if (st === 1) {
+      g.lineWidth = W * .008;
+      eyes.forEach(cx => {
+        const lw = ew * 1.25, lh = ew * .8 * k, x0 = cx - lw / 2, y0 = cy - lh / 2;
+        g.fillStyle = '#05080d'; rr(g, x0, y0, lw, lh, lh * .35); g.fill(); g.stroke();
+        g.save(); rr(g, x0, y0, lw, lh, lh * .35); g.clip(); g.shadowBlur = 0; g.fillStyle = col; g.globalAlpha = .35;
+        const gx = x0 + ((now / 500) % 1.8 - .3) * lw;
+        g.beginPath(); g.moveTo(gx, y0); g.lineTo(gx + lw * .12, y0); g.lineTo(gx + lw * .12 - lh * .4, y0 + lh); g.lineTo(gx - lh * .4, y0 + lh); g.closePath(); g.fill();
+        g.restore();
+      });
+      g.beginPath(); g.moveTo(L + ew * .62, cy - ew * .12); g.lineTo(R - ew * .62, cy - ew * .12); g.stroke();
+    } else if (st === 2) {
+      eyes.forEach((cx, i) => { star(g, cx, cy, ew * .55 * k, gaze * .3 + now / 1500 * (i ? -1 : 1)); g.fill(); });
+    } else if (st === 3) {
+      eyes.forEach(cx => {
+        rr(g, cx - ew / 2, cy - ew * .55 * k, ew, ew * 1.1 * k, ew * .5); g.fill();
+        g.save(); g.shadowBlur = 0; g.fillStyle = '#070b12'; g.beginPath(); g.arc(cx + gaze * ew * .22, cy, ew * .2, 0, 7); g.fill(); g.restore();
+        g.lineWidth = ew * .1; g.beginPath(); g.arc(cx, cy - ew * (.65 + beat * .2), ew * .45, Math.PI * 1.2, Math.PI * 1.8); g.stroke();
+      });
+    } else if (st === 4) {
+      const side = Math.floor(M.n / 2) % 2;
+      eyes.forEach((cx, i) => {
+        if (i === side) { g.lineWidth = ew * .2; g.beginPath(); g.arc(cx, cy + ew * .25, ew * .42, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); }
+        else {
+          rr(g, cx - ew / 2, cy - ew * .55 * k, ew, ew * 1.1 * k, ew * .5); g.fill();
+          g.save(); g.shadowBlur = 0; g.fillStyle = '#070b12'; g.beginPath(); g.arc(cx, cy, ew * .22, 0, 7); g.fill();
+          g.fillStyle = '#fff'; g.beginPath(); g.arc(cx - ew * .08, cy - ew * .1, ew * .07, 0, 7); g.fill(); g.restore();
+        }
+      });
+    } else {
+      eyes.forEach((cx, ei) => {
+        const bw = ew / 7;
+        for (let i = 0; i < 5; i++) {
+          const val = (fdata && M.src !== 'none') ? fdata[2 + i * 6 + ei * 3] / 255 : .5 + .5 * Math.sin(now / 180 + i * 1.3 + ei);
+          const h = ew * (.3 + val * 1.2);
+          rr(g, cx - ew / 2 + i * bw * 1.5, cy - h / 2, bw, h, bw / 2); g.fill();
+        }
+      });
+    }
+    const open = clamp(M.loud * 5 + beat * .6, 0, 1), mx = W / 2, my = H * .8, mw = W * .1;
+    g.lineWidth = W * .012; g.fillStyle = col;
+    if (open < .22) { g.beginPath(); g.moveTo(mx - mw, my); g.quadraticCurveTo(mx, my + H * .2, mx + mw, my); g.stroke(); }
+    else { g.fillStyle = 'rgba(0,0,0,.65)'; g.beginPath(); g.ellipse(mx, my, mw * (.6 + .4 * open), H * .02 + open * H * .07, 0, 0, 7); g.fill(); g.stroke(); }
+    g.restore();
+    for (let i = notes.length - 1; i >= 0; i--) {
+      const n = notes[i]; n.x += n.vx / 60; n.y += n.vy / 60; n.life -= 1 / 100;
+      if (n.life <= 0) { notes.splice(i, 1); continue; }
+      g.globalAlpha = n.life; const x = n.x * W, y = n.y * H, r = W * .014;
+      g.shadowBlur = 0; g.fillStyle = col; g.strokeStyle = col; g.lineWidth = W * .006;
+      g.beginPath(); g.ellipse(x, y, r, r * .75, -.4, 0, 7); g.fill();
+      g.beginPath(); g.moveTo(x + r * .9, y); g.lineTo(x + r * .9, y - H * .08); g.lineTo(x + r * 2.2, y - H * .06); g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
+  let CS;
+  const cv = n => CS.getPropertyValue(n).trim();
+  function drawPad() {
+    const c = padC; fit(c); const g = c.getContext('2d'); const W = c.width, H = c.height, cx = W / 2, cy = H / 2, half = W / 2 - 8 * dpr;
+    g.clearRect(0, 0, W, H);
+    const px = v => cx + v / RANGE * half, py = v => cy - v / RANGE * half;
+    g.fillStyle = cv('--accent'); g.globalAlpha = .12; g.beginPath(); g.arc(cx, cy, cfg.calm / RANGE * half, 0, 7); g.fill(); g.globalAlpha = 1;
+    g.strokeStyle = cv('--line'); g.lineWidth = dpr;
+    g.beginPath(); g.moveTo(cx, 4 * dpr); g.lineTo(cx, H - 4 * dpr); g.moveTo(4 * dpr, cy); g.lineTo(W - 4 * dpr, cy); g.stroke();
+    g.setLineDash([5 * dpr, 4 * dpr]); g.lineWidth = 1.5 * dpr;
+    g.strokeStyle = cv('--muted');
+    g.beginPath(); g.moveTo(4 * dpr, py(cfg.hard)); g.lineTo(W - 4 * dpr, py(cfg.hard)); g.moveTo(4 * dpr, py(-cfg.hard)); g.lineTo(W - 4 * dpr, py(-cfg.hard)); g.stroke();
+    g.strokeStyle = cv('--hot');
+    g.beginPath(); g.moveTo(px(cfg.turn), 4 * dpr); g.lineTo(px(cfg.turn), H - 4 * dpr); g.moveTo(px(-cfg.turn), 4 * dpr); g.lineTo(px(-cfg.turn), H - 4 * dpr); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = cv('--muted'); g.font = (10 * dpr) + 'px ' + "'JetBrains Mono', monospace"; g.textAlign = 'center';
+    g.fillText('ACCEL', cx, 14 * dpr); g.fillText('BRAKE', cx, H - 7 * dpr);
+    g.textAlign = 'left'; g.fillText('LEFT', 8 * dpr, cy - 6 * dpr); g.textAlign = 'right'; g.fillText('RIGHT', W - 8 * dpr, cy - 6 * dpr);
+    g.strokeStyle = cv('--accent'); g.lineWidth = 1.5 * dpr; g.beginPath(); g.arc(px(S.tay), py(S.tax), 9 * dpr, 0, 7); g.stroke();
+    g.fillStyle = cv('--accent'); g.beginPath(); g.arc(px(S.ay), py(S.ax), 6 * dpr, 0, 7); g.fill();
+  }
+  const HIST = []; const HN = 300;
+  function drawStrip() {
+    const c = stripC; fit(c); const g = c.getContext('2d'); const W = c.width, H = c.height;
+    g.clearRect(0, 0, W, H);
+    const y = v => H / 2 - v / RANGE * (H / 2 - 5 * dpr), x = i => i / (HN - 1) * W;
+    g.fillStyle = cv('--accent'); g.globalAlpha = .1; g.fillRect(0, y(cfg.calm), W, y(-cfg.calm) - y(cfg.calm)); g.globalAlpha = 1;
+    g.strokeStyle = cv('--line'); g.lineWidth = dpr; g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
+    g.setLineDash([5 * dpr, 4 * dpr]);
+    g.strokeStyle = cv('--muted'); g.beginPath(); g.moveTo(0, y(cfg.hard)); g.lineTo(W, y(cfg.hard)); g.moveTo(0, y(-cfg.hard)); g.lineTo(W, y(-cfg.hard)); g.stroke();
+    g.strokeStyle = cv('--hot'); g.globalAlpha = .6; g.beginPath(); g.moveTo(0, y(cfg.turn)); g.lineTo(W, y(cfg.turn)); g.moveTo(0, y(-cfg.turn)); g.lineTo(W, y(-cfg.turn)); g.stroke();
+    g.setLineDash([]); g.globalAlpha = 1; g.lineWidth = 2 * dpr; g.lineJoin = 'round';
+    [[0, '--accent'], [1, '--hot']].forEach(([k, col]) => {
+      g.strokeStyle = cv(col); g.beginPath();
+      HIST.forEach((p, i) => { const xx = x(i + HN - HIST.length), yy = y(p[k]); i ? g.lineTo(xx, yy) : g.moveTo(xx, yy); });
+      g.stroke();
+    });
+  }
+
+  function readouts() {
+    const sg = v => (v >= 0 ? '+' : '-') + Math.abs(v).toFixed(2);
+    $('#rAx').textContent = sg(S.ax); $('#rAy').textContent = sg(S.ay); $('#rMag').textContent = Math.hypot(S.ax, S.ay).toFixed(2);
+    const tag = $('#moodTag'); tag.textContent = S.mood; tag.dataset.m = S.mood;
+    $('#bassBar').style.width = Math.round(clamp(M.bass, 0, 1) * 100) + '%';
+    $('#bassVal').textContent = M.bass.toFixed(2);
+    $('#beatVal').textContent = M.beats.length;
+    $('#vibeVal').textContent = M.vibe ? 'on' : 'off';
+  }
+
+  /* ---------- config snippet ---------- */
+  function cfgText() {
+    const f = v => v.toFixed(2) + 'f';
+    return '// dash_buddy_config.h\n#define G_CALM_THRESHOLD   ' + f(cfg.calm) + '\n#define G_HARD_THRESHOLD   ' + f(cfg.hard) +
+      '\n#define G_TURN_THRESHOLD   ' + f(cfg.turn) + '\n#define REACT_HOLD_MS      ' + HOLD + '\n#define REACT_COOLDOWN_MS  ' + COOL;
+  }
+  function bindSlider(id, out, key) {
+    const el = $(id), o = $(out);
+    el.addEventListener('input', () => { cfg[key] = parseFloat(el.value); o.textContent = cfg[key].toFixed(2) + ' g'; $('#cfgOut').textContent = cfgText(); });
+  }
+  bindSlider('#sCalm', '#oCalm', 'calm'); bindSlider('#sHard', '#oHard', 'hard'); bindSlider('#sTurn', '#oTurn', 'turn');
+  $('#cfgOut').textContent = cfgText();
+  $('#copyBtn').addEventListener('click', () => {
+    const done = m => { $('#copyMsg').textContent = m; setTimeout(() => { $('#copyMsg').textContent = ''; }, 2000); };
+    const sel = () => { const r = document.createRange(); r.selectNodeContents($('#cfgOut')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); done('Press Ctrl+C to copy.'); };
+    try { navigator.clipboard.writeText($('#cfgOut').textContent).then(() => done('Copied.'), sel); } catch (e) { sel(); }
+  });
+
+  /* ---------- phone sensors ---------- */
+  const phone = { on: false, last: 0, started: 0, warned: false, init: false, base: [0, 0, 0], fwd: 0, lat: 0 };
+  function onMotion(e) {
+    const a = e.acceleration, ag = e.accelerationIncludingGravity;
+    let v = null;
+    if (a && a.x != null) v = [a.x, a.y, a.z];
+    else if (ag && ag.x != null) {
+      const r = [ag.x, ag.y, ag.z];
+      if (!phone.init) { phone.base = r.slice(); phone.init = true; }
+      for (let i = 0; i < 3; i++) phone.base[i] += (r[i] - phone.base[i]) * .004;
+      v = r.map((x, i) => x - phone.base[i]);
+    }
+    if (!v) return;
+    phone.last = performance.now();
+    let fwd, lat;
+    if ($('#mount').value === 'flat') { fwd = v[1]; lat = v[0]; } else { fwd = -v[2]; lat = v[0]; }
+    if ($('#flipFB').checked) fwd = -fwd;
+    if ($('#flipLR').checked) lat = -lat;
+    phone.fwd = fwd / 9.81; phone.lat = lat / 9.81;
+  }
+  function phoneOff(msg) {
+    window.removeEventListener('devicemotion', onMotion);
+    phone.on = false; S.tax = 0; S.tay = 0;
+    $('#phoneBtn').setAttribute('aria-pressed', 'false'); $('#phoneBtn').textContent = 'Use phone sensors';
+    if (msg) $('#phoneMsg').textContent = msg;
+  }
+  $('#phoneBtn').addEventListener('click', async () => {
+    if (phone.on) { phoneOff('Phone sensors off. Back to the pad.'); return; }
+    try {
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        const r = await DeviceMotionEvent.requestPermission();
+        if (r !== 'granted') { $('#phoneMsg').textContent = 'Motion permission was refused.'; return; }
+      }
+    } catch (err) { $('#phoneMsg').textContent = 'Could not ask for motion permission here.'; return; }
+    window.addEventListener('devicemotion', onMotion);
+    phone.on = true; phone.last = 0; phone.warned = false; phone.started = performance.now(); S.scen = null;
+    $('#phoneBtn').setAttribute('aria-pressed', 'true'); $('#phoneBtn').textContent = 'Phone sensors on';
+    $('#phoneMsg').textContent = 'Listening. Shake the phone gently to test, then mount it and drive.';
+  });
+
+  /* ---------- main loop ---------- */
+  function frame(now) {
+    CS = getComputedStyle(document.documentElement);
+    if (phone.on) {
+      if (phone.last) { S.tax = clamp(phone.fwd, -1, 1); S.tay = clamp(phone.lat, -1, 1); }
+      else if (!phone.warned && now - phone.started > 2500) {
+        phone.warned = true;
+        $('#phoneMsg').textContent = 'No sensor data arrived. Phone sensors need a phone and a page opened over https. This view blocks them.';
+      }
+    } else if (S.scen && !S.drag) {
+      const sc = SCEN[S.scen.k], t = (now - S.scen.t0) / 1000;
+      if (t > sc.dur) { S.scen = null; S.tax = 0; S.tay = 0; } else { const v = sc.f(t); S.tax = v[0]; S.tay = v[1]; }
+    }
+    S.ax += (S.tax - S.ax) * .22; S.ay += (S.tay - S.ay) * .22;
+    analyse(now); think(now); drawFace(now); drawPad();
+    if (frameN % 2 === 0) { HIST.push([S.ax, S.ay]); if (HIST.length > HN) HIST.shift(); }
+    drawStrip();
+    if (frameN % 5 === 0) readouts();
+    frameN++;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body></html>

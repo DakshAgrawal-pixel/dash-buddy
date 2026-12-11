@@ -21,6 +21,9 @@ Mount the phone in landscape on the windshield, screen facing the seats, and pic
 ## Sounds and voice
 By default Dash Buddy talks with recorded cartoon-robot voice clips (browser speech and effects-only are also in the Voice menu), with a crunchy effect for each moment (startup, brake, accel, turn, vibe). Recorded clips replace them: see [audio/README.md](audio/README.md), or use **Load my clips** on the page to try files locally.
 
+## Project handoff and backup
+Everything needed to resume this project (status, decisions, voice-pack sources, raw audio) is in [HANDOFF.md](HANDOFF.md) and [project-backup/](project-backup/).
+
 ## Roadmap
 - Port the logic to an ESP32 in C++ with an MPU6050 IMU and a small display
 - Optional drive-data replay and spring head wobble in the simulator

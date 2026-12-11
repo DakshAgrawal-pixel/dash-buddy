@@ -1,0 +1,15 @@
+---
+name: github
+description: GitHub setup for Dash Buddy: account, repo, Pages hosting
+---
+- GitHub login DakshAgrawal-pixel. Threads can't create repos or call the Pages API; person creates repos, thread attaches with add_repo (push).
+- Repo: https://github.com/DakshAgrawal-pixel/dash-buddy (public). main = index.html (simulator v2) + README + .nojekyll.
+- Pages is served from the gh-pages branch (pushing that branch auto-enabled it). Update the site by pushing to BOTH main and gh-pages (or git push origin main:gh-pages).
+- Live: https://dakshagrawal-pixel.github.io/dash-buddy/ (confirmed loading 2026-12-05).
+- Sound (2026-12-05): person disliked browser speech voice + old sfx and asked to remove vibe music notes (done). Now default voice = synth robot chirps; per-moment clips (startup/brake/accel/turn/vibe) go in audio/ and must be listed in audio/clips.json. Person may send voice samples to drop in there.
+- Voice (2026-12-05): generated 17 lines with vidIQ voiceover, voice Laura (FGY2WhTYpPnrIDTdsKH5), 28 credits. Combined MP3: https://assets.vidiq.com/voiceovers/716a2149-e78f-452e-8968-d2305fc16598/f6b329c8-800e-42e2-84ab-8340ccd2a028.mp3 (line order: startup, accel 1-3, brake 1-3, turn 1-4, vibe 1-6). Sandbox can't download assets.vidiq.com; person uploaded it. DONE: 17 robotised clips in audio/voice/, mapped in audio/lines.json; filter recipe in audio/README.md. Live since commit 2f1b542.
+- Person dislikes robot chirps voice: removed. Voice menu = cartoon robot clips (default, falls back to browser speech), browser speech, effects only.
+- Face phone setup: spare phone in landscape on windshield, screen facing seats -> mount option 'windshield'; full-screen face mode (wake lock, double-tap/long-press exit). Moods added: happy, curious, surprised (vertical jolt), relieved, dizzy, sleepy; eyebrows everywhere. Settings saved in localStorage 'dashBuddy'.
+- v7 (d6e2958): Language menu English/Hinglish (Hinglish via browser speech, hi-IN/en-IN voice; no vidIQ clips). Head-momentum spring swings face to outside of turns. Version label in page header ("v7") — bump it each release so person can confirm the reload (Pages caches ~10 min).
+- v8 (0818a27): Swearing mode (playful crude lines, no slurs at groups) and Sassy mode (roasts when calm, every ~45 s) checkboxes, EN + Hinglish, browser speech. "Baddie mode" (urging faster or rash driving) was declined because the face runs in a real moving car. Voice packs (ElevenLabs, 15-20 voices) are handled by the "Add 15-20 voice packs" thread.
+- v11 (b718005), after car test: shuffle-bag pickLine (no repeats), chatOK gaps (20 s; music: slider sGap default 75 s), bump = high-passed vertical jolt > sBump (0.40 g) with 4 s cooldown, real music detector (M.music: 5+ beats on a steady tempo grid + loudness over noise floor for 3 s), mic horn detector (M.hornAt), CTX regex gating of music/horn lines, face scaled to 86% for full screen. Person wants: talk less, no repeats, only talk about music/horns when actually heard.
