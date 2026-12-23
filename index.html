@@ -79,6 +79,11 @@ button:focus-visible,.btn:focus-within,input:focus-visible{outline:2px solid var
 #log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
 #log li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px}
 #log time{font:400 12px var(--font-mono);color:var(--muted)}
+#memeBox{margin-top:8px} #memeBox summary{cursor:pointer;font-weight:500}
+#memeList{list-style:none;margin:8px 0 0;padding:0;max-height:420px;overflow-y:auto;border:1px solid var(--line);border-radius:8px}
+#memeList li{padding:10px 12px;border-bottom:1px solid var(--line)} #memeList li:last-child{border-bottom:0}
+#memeList p{margin:0;font-weight:500;overflow-wrap:anywhere} #memeList small{display:block;color:var(--muted);margin:2px 0 8px}
+#memeList .has p::after{content:" \2713";color:var(--ok)}
 pre{margin:0;padding:12px;border:1px solid var(--line);border-radius:8px;font:400 12px/1.6 var(--font-mono);overflow-x:auto;color:var(--fg)}
 audio{width:100%;margin-top:10px}
 select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:9px 10px;max-width:100%}
@@ -94,7 +99,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
 <div class="wrap">
   <header>
     <h1>Dash Buddy</h1>
-    <span class="sub">v12 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
+    <span class="sub">v13 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
   </header>
 
   <div class="cols">
@@ -135,13 +140,10 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
             <option value="some">Memes: now and then</option>
             <option value="lots" selected>Memes: often</option>
           </select>
-          <select id="memeSlot" aria-label="Moment to preview"></select>
-          <button id="memeBtn">Play a meme</button>
+          <label class="btn">Add movie clips<input id="memeFiles" type="file" accept="audio/*,video/*" multiple></label>
         </div>
-        <div class="row phone" style="margin-top:8px">
-          <label><input type="checkbox" id="borrowChk"> Let Chulbuli say the memes my voice has not recorded</label>
-        </div>
-        <p class="note" id="memeMsg">Memes take the place of his normal lines at the right moment. They do not make him talk more.</p>
+        <p class="note" id="memeMsg"></p>
+        <details id="memeBox"><summary>Which clip goes where</summary><ul id="memeList"></ul></details>
         <div class="row" style="margin-top:8px">
           <button id="fsBtn">Full-screen face</button>
         </div>
@@ -351,9 +353,8 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   const isClipVoice = v => v !== 'speech' && v !== 'none';
   function clipFor(text) {
     const v = $('#voiceSel').value, t = SPEAK[text] || text;
-    const own = (voiceBufs[v] && voiceBufs[v][t]) || null; /* only the voice you picked, never another one... */
-    if (own || !MEME[text] || !$('#borrowChk').checked || !isClipVoice(v)) return own;
-    return (voiceBufs[MEME_VOICE] && voiceBufs[MEME_VOICE][t]) || null; /* ...unless you ticked the box, and then only for memes */
+    if (MEME[text]) return null; /* no voice ever says a meme: only the movie clip you loaded can play */
+    return (voiceBufs[v] && voiceBufs[v][t]) || null; /* only the voice you picked, never another one */
   }
   /* pick a line from a pool; with a recorded voice, prefer lines that voice has recorded */
   function pickLine(pool) {
@@ -553,8 +554,10 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     S.gag = MEME[text] ? { k: MEME[text].gag, t0: t, until: t + 3200 } : null;
     if (!S.sound) return true;
     Voice.pri = pri;
-    const len = fxKind ? playFx(fxKind, pri) : 0;
-    if (len >= 0) { /* negative: one of your own recordings carries the voice */
+    const clip = MEME[text] && memeBufs[MEME[text].id];
+    if (clip) playVoice(clip, .03, 1, 1, pri, text); /* straight in, no robot sound before it */
+    const len = MEME[text] ? -1 : fxKind ? playFx(fxKind, pri) : 0;
+    if (len >= 0) { /* negative: a movie clip or one of your own recordings carries the sound */
       const mode = $('#voiceSel').value;
       if (isClipVoice(mode)) voiceLine(text, len + .05, pri); /* an unrecorded line stays a caption, no other voice */
       else if (mode === 'speech' && 'speechSynthesis' in window) speakLine(text, kind, len);
@@ -585,50 +588,114 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   }
 
   /* ---------- memes ----------
-     audio/memes.json holds the lines, the moment each one fits, the face prop and the film it is from. */
-  const MEME = {}, MEME_VOICE = 'chulbuli', MEME_ODDS = { off: 0, some: .3, lots: .65 };
-  let memeSlots = {}; const memePools = {};
+     audio/memes.json lists the lines, the moment each one fits, the face prop and the film. The sound is the real
+     movie clip, which you add yourself. Clips are kept in this browser's own storage and are never uploaded.
+     A meme without a clip is never used. */
+  const MEME = {}, MEME_ODDS = { off: 0, some: .3, lots: .65 }, MEME_MAX = 10; /* seconds */
+  let memeSlots = {}; const memePools = {}, memeRaw = {}, memeBufs = {}; /* id -> { name, data } as saved, id -> sound ready to play */
   const SLOT_NAMES = { start: 'starting', accel: 'hard launch', brake: 'hard brake', turn: 'sharp turn', surprised: 'pothole', relieved: 'after a scare', dizzy: 'dizzy', curious: 'gentle turn', sleepy: 'parked', vibe: 'music', horn: 'horn heard', smooth: 'smooth driving', boop: 'tapped', break: 'break time' };
-  const memeText = m => lang() === 'hd' ? m.hd : m.hi;
+  const memeText = m => lang() === 'hd' ? m.hd : m.hi, allMemes = () => Object.values(memeSlots).flat();
   function memeLine(slot, force) {
-    if (!force && Math.random() >= MEME_ODDS[$('#memeSel').value]) return null;
-    const list = memeSlots[slot]; if (!list) return null;
-    const key = slot + lang(), pool = memePools[key] || (memePools[key] = list.map(memeText));
-    /* with sound on, a meme nobody can say is not worth the turn */
-    const can = !S.sound || !isClipVoice($('#voiceSel').value) || pool.some(t => clipFor(t));
-    return can ? pickLine(pool) : null;
+    if (!S.sound || (!force && Math.random() >= MEME_ODDS[$('#memeSel').value])) return null;
+    const list = (memeSlots[slot] || []).filter(m => memeBufs[m.id]); if (!list.length) return null;
+    const key = lang() + list.map(m => m.id);
+    return pickLine(memePools[key] || (memePools[key] = list.map(memeText)));
   }
   const lineFor = (slot, pool) => memeLine(slot) || pickLine(pool);
-  function memeNote() {
-    const v = $('#voiceSel'), man = voiceMan && voiceMan.lines[v.value], first = memeSlots.brake && memeSlots.brake[0].hd;
-    const missing = isClipVoice(v.value) && first && !(man && man[first]);
-    const name = v.selectedIndex >= 0 ? v.options[v.selectedIndex].textContent.replace(/^Voice: | \(.*$/g, '') : 'This voice';
-    $('#memeMsg').textContent = (missing ? ($('#borrowChk').checked ? name + ' has not recorded the memes, so Chulbuli says them. ' : name + ' has not recorded the memes yet, so you will not hear any. Pick the voice Chulbuli, or tick the box above. ') : '') + 'Memes take the place of his normal lines at the right moment. They do not make him talk more.';
-    if (missing && $('#borrowChk').checked) loadVoice(MEME_VOICE, true);
+  const memeDb = new Promise(res => {
+    try {
+      const q = indexedDB.open('dashBuddyMemes', 1);
+      q.onupgradeneeded = () => q.result.createObjectStore('clips'); q.onsuccess = () => res(q.result); q.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+  async function memeStore(mode, fn) {
+    const db = await memeDb; if (!db) return false;
+    return new Promise(res => { const tx = db.transaction('clips', mode); fn(tx.objectStore('clips')); tx.oncomplete = () => res(true); tx.onerror = tx.onabort = () => res(false); });
+  }
+  /* cut the silence at both ends, stop at 10 s, and bring quiet and loud clips to one level */
+  function tidyClip(b) {
+    const n = b.length, sr = b.sampleRate, mono = new Float32Array(n);
+    for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / b.numberOfChannels; }
+    let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(mono[i]));
+    if (peak < .002) return null;
+    let a = 0, z = n - 1; while (Math.abs(mono[a]) < peak * .03) a++; while (Math.abs(mono[z]) < peak * .03) z--;
+    a = Math.max(0, a - Math.round(sr * .03)); z = Math.min(n, z + Math.round(sr * .08), a + MEME_MAX * sr);
+    const out = actx.createBuffer(1, z - a, sr), o = out.getChannelData(0), fade = Math.min(Math.round(sr * .05), z - a); let e = 0;
+    for (let i = a; i < z; i++) e += mono[i] * mono[i];
+    const vol = Math.min(.16 / Math.sqrt(e / (z - a)), .97 / peak);
+    for (let i = 0; i < z - a; i++) o[i] = mono[a + i] * vol * Math.min(1, (z - a - i) / fade);
+    return out;
+  }
+  async function readyMeme(id) {
+    try { const b = await actx.decodeAudioData(memeRaw[id].data.slice(0)), t = tidyClip(b); if (t) { memeBufs[id] = t; lipTrack(t); } return !!t; } catch (e) { return false; }
+  }
+  async function readyMemes() { for (const id in memeRaw) if (!memeBufs[id]) await readyMeme(id); }
+  /* Which meme is this file? Its code (brake-1.mp3) decides. Otherwise the words in the file name do. */
+  const words = s => s.toLowerCase().replace(/\.[a-z0-9]+$/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z\u0900-\u097F]+/).filter(w => w.length > 1);
+  const squash1 = w => w.replace(/(.)\1+/g, '$1').replace(/h/g, '').replace(/[aeiouy]+$/, ''); /* mogambo/mogaambo, khush/kush */
+  function memeFor(name) {
+    const base = name.toLowerCase().replace(/\.[a-z0-9]+$/, ''), code = allMemes().find(m => new RegExp('^' + m.id + '(?![0-9])').test(base)); if (code) return code;
+    const have = new Set(words(name).map(squash1).filter(Boolean)); let best = null, top = 0, tie = false;
+    for (const m of allMemes()) {
+      const want = [...new Set(words(m.hi).map(squash1).filter(w => w.length > 1))], hit = want.filter(w => have.has(w)).length, score = hit / want.length;
+      if (hit >= Math.min(2, want.length) && score >= .5) { if (score > top) { best = m; top = score; tie = false; } else if (score === top) tie = true; }
+    }
+    return tie ? null : best;
+  }
+  async function addMeme(m, file) {
+    if (!initAudio()) return 'no sound here'; if (file.size > 30e6) return 'file over 30 MB';
+    const was = memeRaw[m.id], old = memeBufs[m.id]; memeRaw[m.id] = { name: file.name, data: await file.arrayBuffer() }; delete memeBufs[m.id];
+    if (!await readyMeme(m.id)) { if (was) { memeRaw[m.id] = was; memeBufs[m.id] = old; } else delete memeRaw[m.id]; return 'this browser cannot read its sound'; }
+    if (!await memeStore('readwrite', s => s.put(memeRaw[m.id], m.id))) return 'works now, but could not be saved for next time';
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    return '';
+  }
+  function memeNote(extra) {
+    const n = Object.keys(memeRaw).length;
+    $('#memeMsg').textContent = (extra ? extra + ' ' : '') + (n ? n + ' of ' + allMemes().length + ' movie clips added. ' : 'No movie clips added yet, so he uses no memes. Add the real dialogue clips from your phone. ') +
+      'Name a file by its code (brake-1.mp3) or its words (mogambo khush hua.mp3) and it finds its place. Clips stay in this browser and are never uploaded.';
+  }
+  function memeRows() {
+    const ul = $('#memeList'); ul.textContent = '';
+    for (const [slot, list] of Object.entries(memeSlots)) for (const m of list) {
+      const li = document.createElement('li'), t = document.createElement('p'), s = document.createElement('small'), row = document.createElement('div'); row.className = 'row';
+      li.className = memeRaw[m.id] ? 'has' : ''; li.dataset.id = m.id; t.textContent = m.hi; s.textContent = m.id + ' \u00b7 ' + (SLOT_NAMES[slot] || slot) + ' \u00b7 ' + m.src + (memeRaw[m.id] ? ' \u00b7 ' + memeRaw[m.id].name : '');
+      const pick = document.createElement('label'), inp = document.createElement('input'); pick.className = 'btn'; pick.textContent = memeRaw[m.id] ? 'Change' : 'Choose clip'; inp.type = 'file'; inp.accept = 'audio/*,video/*'; pick.append(inp); row.append(pick);
+      inp.addEventListener('change', async () => { if (!inp.files[0]) return; const bad = await addMeme(m, inp.files[0]); memeRows(); memeNote(bad ? inp.files[0].name + ': ' + bad + '.' : 'Added ' + m.id + '.'); });
+      if (memeRaw[m.id]) {
+        const play = document.createElement('button'), del = document.createElement('button'); play.textContent = 'Play'; del.textContent = 'Remove'; row.append(play, del);
+        play.addEventListener('click', () => playMeme(slot, m));
+        del.addEventListener('click', async () => { delete memeRaw[m.id]; delete memeBufs[m.id]; await memeStore('readwrite', q => q.delete(m.id)); memeRows(); memeNote('Removed ' + m.id + '.'); });
+      }
+      li.append(t, s, row); ul.append(li);
+    }
   }
   const memesReady = (async () => {
     try {
       const r = await fetch('audio/memes.json', { cache: 'no-cache' }); if (!r.ok) return;
       memeSlots = (await r.json()).slots;
-      for (const [slot, list] of Object.entries(memeSlots)) {
-        for (const m of list) { MEME[m.hd] = MEME[m.hi] = m; SPEAK[m.hi] = m.hd; }
-        const o = document.createElement('option'); o.value = slot; o.textContent = 'Moment: ' + (SLOT_NAMES[slot] || slot); $('#memeSlot').append(o);
-      }
+      for (const m of allMemes()) { MEME[m.hd] = MEME[m.hi] = m; SPEAK[m.hi] = m.hd; }
+      const known = new Set(allMemes().map(m => m.id));
+      await memeStore('readonly', s => { s.openCursor().onsuccess = e => { const c = e.target.result; if (c) { if (known.has(c.key)) memeRaw[c.key] = c.value; c.continue(); } }; });
+      if (S.sound && actx) readyMemes();
+      memeRows(); memeNote();
     } catch (e) { /* no memes on this site */ }
   })();
+  $('#memeFiles').addEventListener('change', async e => {
+    const lost = [], bad = []; let n = 0; await memesReady;
+    for (const f of e.target.files) { const m = memeFor(f.name); if (!m) { lost.push(f.name); continue; } const why = await addMeme(m, f); if (why) bad.push(f.name + ' (' + why + ')'); else n++; }
+    e.target.value = ''; memeRows(); if (lost.length) $('#memeBox').open = true;
+    memeNote('Added ' + n + '.' + (lost.length ? ' Could not tell which meme these are, so choose them in the list: ' + lost.join(', ') + '.' : '') + (bad.length ? ' Problem with: ' + bad.join(', ') + '.' : ''));
+  });
   const SLOT_MOOD = { accel: 'scared', brake: 'scared', turn: 'angry', surprised: 'surprised', relieved: 'relieved', dizzy: 'dizzy', curious: 'curious', horn: 'angry', smooth: 'happy', boop: 'happy', break: 'happy' };
-  $('#memeBtn').addEventListener('click', () => {
+  async function playMeme(slot, m) {
     if (!S.sound) $('#soundBtn').click();
-    const slot = $('#memeSlot').value, t = memeSlots[slot] && memeText(memeSlots[slot][0]); if (!t) return;
-    const pool = memeSlots[slot].map(memeText), line = pool[(memePrev = (memePrev + 1)) % pool.length];
+    if (!memeBufs[m.id]) await readyMeme(m.id);
     stopVoice(); const now = performance.now();
     if (SLOT_MOOD[slot]) { S.mood = SLOT_MOOD[slot]; S.after = null; }
-    say(line, 'idle', null, 2); S.until = Math.max(now + 2500, voiceBusy + 300); S.cool = S.until;
-    log('Meme (' + MEME[line].src + '): ' + line);
-    if (!(voiceBusy > now) && isClipVoice($('#voiceSel').value)) log('No recording ready for that line in this voice. If you just switched voices, wait a few seconds and press again.');
-  });
-  let memePrev = -1;
-  $('#borrowChk').addEventListener('change', memeNote);
+    say(memeText(m), 'idle', null, 2); S.until = Math.max(now + 2500, voiceBusy + 300); S.cool = S.until;
+    log('Meme (' + m.src + '): ' + memeText(m));
+  }
 
   /* clips: audio/clips.json on the site, or files picked by the user */
   function clipSummary() {
@@ -655,20 +722,19 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       }
       clipSummary();
     } catch (e) { /* no clips on this site, synth sounds are used */ }
-    loadVoice($('#voiceSel').value); memeNote();
+    loadVoice($('#voiceSel').value); readyMemes();
   }
   /* decode one voice's clips, once, when it is first needed */
   const voiceLoading = {};
-  async function loadVoice(id, memesOnly) {
-    if (!actx || !isClipVoice(id) || voiceLoading[id] === true || (memesOnly && voiceLoading[id])) return;
-    voiceLoading[id] = memesOnly ? 'memes' : true; voiceBufs[id] = voiceBufs[id] || {};
+  async function loadVoice(id) {
+    if (!actx || !isClipVoice(id) || voiceLoading[id]) return;
+    voiceLoading[id] = true; voiceBufs[id] = voiceBufs[id] || {};
     try {
       let map;
       if (id === 'classic') { const r = await fetch('audio/lines.json', { cache: 'no-cache' }); if (!r.ok) return; map = await r.json(); }
       else map = voiceMan && voiceMan.lines[id];
       if (!map) { voiceLoading[id] = false; return; }
       await Promise.all(Object.entries(map).map(async ([text, f]) => {
-        if (voiceBufs[id][text] || (memesOnly && !MEME[text])) return;
         try {
           const a = await fetch('audio/' + f); if (!a.ok) return;
           const buf = await a.arrayBuffer();
@@ -693,10 +759,9 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       const has = v => [...sel.options].some(o => o.value === v);
       sel.value = has(saved) ? saved : has('saanvik') ? 'saanvik' : voiceMan.voices[0].id;
       if (actx) loadVoice(sel.value);
-      await memesReady; memeNote();
     } catch (e) { /* no recorded voices on this site */ }
   })();
-  $('#voiceSel').addEventListener('change', () => { loadVoice($('#voiceSel').value); memeNote(); });
+  $('#voiceSel').addEventListener('change', () => loadVoice($('#voiceSel').value));
   $('#clipFiles').addEventListener('change', async e => {
     if (!initAudio()) return;
     const skipped = [];
@@ -883,7 +948,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     /* already shouting about the last one: the face reacts, the words wait */
     const busy = S.sound && now < voiceBusy && Voice.pri >= 2;
     const text = busy ? null : lineFor(slot, LL[slot]);
-    if (text) { say(text, kind, slot, 2); lastChat = now; }
+    if (text) say(text, kind, slot, 2);
     holdForVoice();
     const what = kind === 'angry' ? 'Sharp turn' : (S.ax > 0 ? 'Hard acceleration' : 'Hard braking');
     log(what + ' at ' + Math.max(Math.abs(S.ax), Math.abs(S.ay)).toFixed(2) + ' g.' + (text ? ' Said: ' + text : ''));
@@ -1617,7 +1682,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => faceC.addEventListener(ev, () => { clearTimeout(pressT); strokeAt = null; }));
 
   /* ---------- remember settings between visits ---------- */
-  const KEEP = ['#sBump', '#sGap', '#swearChk', '#sassChk', '#langSel', '#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel', '#robotFx', '#memeSel', '#borrowChk', '#dimChk', '#capChk', '#roundChk', '#recChk'];
+  const KEEP = ['#sBump', '#sGap', '#swearChk', '#sassChk', '#langSel', '#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel', '#robotFx', '#memeSel', '#dimChk', '#capChk', '#roundChk', '#recChk'];
   try {
     const saved = JSON.parse(localStorage.getItem('dashBuddy') || '{}');
     KEEP.forEach(id => {
@@ -1661,7 +1726,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   }
   let lastRead = 0;
   /* for tests and for poking at him from the browser console */
-  window.DashBuddy = { S, M, TRIP, Voice, lip, lipTrack, replay, rec, phone, onMotion, say, isTalking, voiceBufs, MEME, get memes() { return memeSlots; } };
+  window.DashBuddy = { S, M, TRIP, Voice, lip, lipTrack, replay, rec, phone, onMotion, say, isTalking, voiceBufs, memeBufs, memeFor, MEME, get memes() { return memeSlots; } };
   requestAnimationFrame(frame);
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

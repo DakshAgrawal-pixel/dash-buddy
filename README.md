@@ -15,9 +15,9 @@ This repository holds the browser **digital twin**: a simulator of Dash Buddy's 
 ## Faces
 Eyebrows on every face. Moods: idle, happy (music playing), curious (gentle turns, head tilts), uneasy, surprised (speed bumps), scared (hard brake or launch), relieved, angry (sharp turns), dizzy (three sharp turns in 20 s), sleepy (40 s of nothing) and vibe mode with six music looks.
 
-## Lips, memes and memory (v12)
+## Lips, memes and memory
 - **Lip sync:** each voice clip is analysed for loudness and vowel shape, and the mouth follows it as it plays. No voice, no lip movement.
-- **Bollywood memes:** 45 lines matched to the moment (hard brake, pothole, horn, smooth driving...), each with a face prop. Sources are in [audio/memes.json](audio/memes.json).
+- **Bollywood memes:** 43 lines matched to the moment (hard brake, pothole, horn, smooth driving...), each with a face prop, listed in [audio/memes.json](audio/memes.json). You add your own clips on your device; no film audio is in this repository.
 - **Drive recorder:** phone drives are saved on the phone, and can be shared, replayed here, and used to suggest settings.
 - **Smooth-driving score**, praise after five calm minutes, a chai break reminder after two hours.
 - Works offline after the first visit. Tests: `node tests/browser-test.js`.

@@ -1,11 +1,17 @@
 const {chromium}=require('playwright');const http=require('http'),fs=require('fs'),path=require('path');
 const R=require('path').join(__dirname,'..');
 http.createServer((q,s)=>{const f=path.join(R,decodeURIComponent(q.url.split('?')[0]).replace(/\/$/,'/index.html'));fs.readFile(f,(e,d)=>{s.writeHead(e?404:200,{'content-type':{'.html':'text/html','.json':'application/json','.js':'text/javascript','.mp3':'audio/mpeg'}[path.extname(f)]||'application/octet-stream'});s.end(d)})}).listen(8124);
+const os=require('os');
+/* stand-in clips: Buddy's own voice files copied under meme names. No movie audio is used in the tests. */
+const V=path.join(R,'audio/voices/chulbuli'),MEMES=Object.values(JSON.parse(fs.readFileSync(path.join(R,'audio/memes.json'))).slots).flat(),tmp=fs.mkdtempSync(path.join(os.tmpdir(),'buddy-'));
+const clip=(n,name)=>{const f=path.join(tmp,name);fs.copyFileSync(path.join(V,'hd-'+String(n).padStart(2,'0')+'.mp3'),f);return f};
+const ALL=MEMES.map((m,i)=>clip(i+1,m.id+'.mp3'));
 const T=[];const ok=(n,c,x='')=>T.push((c?'PASS ':'FAIL ')+n+' '+(typeof x==='string'?x:JSON.stringify(x)));
 (async()=>{const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});
 const errs=[];const np=async(ls)=>{const c=await b.newContext({viewport:{width:1200,height:900}});if(ls)await c.addInitScript(o=>localStorage.setItem('dashBuddy',JSON.stringify(o)),ls);await c.addInitScript(()=>{if(window.DeviceMotionEvent)DeviceMotionEvent.requestPermission=async()=>'granted'});const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>m.type()==='error'&&errs.push(m.text()));await p.goto('http://localhost:8124/');await p.waitForTimeout(500);return p};
 const wait=(p,ms)=>p.waitForTimeout(ms);
 const sound=async p=>{await p.click('#soundBtn');await p.waitForFunction(()=>{const v=DashBuddy.voiceBufs[document.querySelector('#voiceSel').value];return v&&Object.keys(v).length>100},null,{timeout:20000});await p.waitForFunction(()=>!DashBuddy.isTalking());await wait(p,200)};
+const addAll=async p=>{await p.setInputFiles('#memeFiles',ALL);await p.waitForFunction(n=>Object.keys(DashBuddy.memeBufs).length===n,ALL.length,{timeout:20000})};
 await Promise.all([
 (async()=>{ // synthetic vowels + lips timing
  const p=await np({'#voiceSel':'chulbuli','#langSel':'hi','#memeSel':'off'});await sound(p);
@@ -13,7 +19,7 @@ await Promise.all([
  ok('aa opens widest',v.aa[0]>v.ee[0]&&v.aa[0]>v.oo[0]&&v.aa[0]>.5,v);ok('ee is wide',v.ee[1]>.4&&v.ee[1]>v.aa[1]+.2);ok('oo is round',v.oo[2]>.4&&v.oo[2]>v.aa[2]+.2);ok('s shows teeth',v.ss[3]>.5&&v.aa[3]<.2);
  const st=await p.evaluate(()=>Object.values(DashBuddy.voiceBufs.chulbuli).slice(0,40).reduce((a,b)=>{const t=DashBuddy.lipTrack(b);for(let i=0;i<t.length;i+=4){a[0]++;for(let k=0;k<4;k++)if(t[i+k]>.4)a[k+1]++}return a},[0,0,0,0,0]).map((x,i,a)=>+(x/a[0]).toFixed(2)));ok('shape mix on real clips',st[1]>.3&&st[2]>.03&&st[3]>.03&&st[3]<.5,'open/wide/round/teeth '+st.slice(1));
  // correlation of lips with real loudness of the clip, while played
- const c=await p.evaluate(async()=>{const D=DashBuddy,t=D.memes.brake[1].hi;D.say(t,'idle',null,2);const b=D.voiceBufs.chulbuli[D.memes.brake[1].hd],x=b.getChannelData(0);const A=[],V=D.Voice,src=V.src;const ctx=src.context;let maxQuiet=0;await new Promise(r=>{const f=()=>{const pos=(ctx.currentTime-(ctx.outputLatency||0)-V.t0);if(pos>b.duration+.35)return r();if(pos>0&&pos<b.duration){let e=0;const m=Math.floor(pos*b.sampleRate);for(let i=-700;i<700;i++)e+=(x[m+i]||0)**2;A.push([Math.sqrt(e/1400),D.lip.open])}if(pos>b.duration+.25)maxQuiet=Math.max(maxQuiet,D.lip.open);requestAnimationFrame(f)};f()});
+ const c=await p.evaluate(async()=>{const D=DashBuddy,t='अचानक ब्रेक? ट्रैफ़िक पुलिस दिख गई क्या?';D.say(t,'idle',null,2);const b=D.voiceBufs.chulbuli[t],x=b.getChannelData(0);const A=[],V=D.Voice,src=V.src;const ctx=src.context;let maxQuiet=0;await new Promise(r=>{const f=()=>{const pos=(ctx.currentTime-(ctx.outputLatency||0)-V.t0);if(pos>b.duration+.35)return r();if(pos>0&&pos<b.duration){let e=0;const m=Math.floor(pos*b.sampleRate);for(let i=-700;i<700;i++)e+=(x[m+i]||0)**2;A.push([Math.sqrt(e/1400),D.lip.open])}if(pos>b.duration+.25)maxQuiet=Math.max(maxQuiet,D.lip.open);requestAnimationFrame(f)};f()});
   const corr=l=>{const n=A.length-l,a=A.slice(0,n).map(q=>q[0]),o=A.slice(l).map(q=>q[1]),m=z=>z.reduce((s,q)=>s+q,0)/n,ma=m(a),mo=m(o);let s=0,sa=0,so=0;for(let i=0;i<n;i++){s+=(a[i]-ma)*(o[i]-mo);sa+=(a[i]-ma)**2;so+=(o[i]-mo)**2}return +(s/Math.sqrt(sa*so)).toFixed(2)};return {n:A.length,lag:[0,1,2,3,4].map(corr),peak:Math.max(...A.map(q=>q[1])),maxQuiet}});
  ok('lips follow the sound',Math.max(...c.lag)>.7&&c.peak>.4,c);ok('lips shut after the line',c.maxQuiet<.05);
  // no voice => never opens, through all scenarios with sound off
@@ -21,7 +27,7 @@ await Promise.all([
  await p.click('#demoBtn');await wait(p,9000);const vb=await p.evaluate(()=>[DashBuddy.S.mood,DashBuddy.M.music,DashBuddy.lip.open]);ok('music vibe, mouth shut',vb[0]==='vibe'&&vb[2]===0,vb);
 })(),
 (async()=>{ // reactions with memes, chulbuli; hold, preempt, long bend
- const p=await np({'#voiceSel':'chulbuli','#langSel':'hi','#memeSel':'lots'});await sound(p);
+ const p=await np({'#voiceSel':'chulbuli','#langSel':'hi','#memeSel':'lots'});await sound(p);await addAll(p);
  const r=await p.evaluate(async()=>{const D=DashBuddy,said=[];const run=(s)=>document.querySelector(`[data-s=${s}]`).click();const w=ms=>new Promise(r=>setTimeout(r,ms));let bad=0;
   for(const s of ['brake','launch','turn','brake','turn','launch']){run(s);await w(1000);let g=performance.now()+6000,ended=0;const t=document.querySelector('#bubble').textContent,mood=D.S.mood;said.push([s,t,!!D.MEME[t],D.S.gag&&D.S.gag.k]);while(performance.now()<g){if(D.isTalking()){if(D.S.mood!=='scared'&&D.S.mood!=='angry')bad++}else if(D.Voice.src===null&&D.S.mood!==mood)break;await w(30)}await w(1500)}
   return {said,bad}});
@@ -33,8 +39,15 @@ await Promise.all([
 (async()=>{ // saanvik: no memes silently, borrow
  const p=await np({'#voiceSel':'saanvik','#langSel':'hi','#memeSel':'lots'});await sound(p);
  const s=await p.evaluate(async()=>{const o=[];for(let i=0;i<3;i++){document.querySelector('[data-s=brake]').click();await new Promise(r=>setTimeout(r,1000));o.push([document.querySelector('#bubble').textContent,!!DashBuddy.MEME[document.querySelector('#bubble').textContent],!!DashBuddy.Voice.src]);await new Promise(r=>setTimeout(r,6500))}return o});ok('Saanvik speaks her own lines',s.every(x=>!x[1]&&x[2]),s);
- await p.check('#borrowChk');await p.waitForFunction(()=>Object.keys(DashBuddy.voiceBufs.chulbuli||{}).length>=45);const n=await p.evaluate(()=>Object.keys(DashBuddy.voiceBufs.chulbuli).length);await p.selectOption('#memeSlot','smooth');await p.click('#memeBtn');await wait(p,400);const g=await p.evaluate(()=>[document.querySelector('#bubble').textContent,!!DashBuddy.Voice.src,DashBuddy.S.gag&&DashBuddy.S.gag.k]);ok('borrowed meme plays',n===45&&g[1]&&g[2]==='shades',[n,...g]);
- await p.evaluate(()=>{DashBuddy.M.hornNew=true;DashBuddy.M.hornAt=performance.now()});
+ // clips by file name, saved for the next visit
+ const files=[clip(2,'Mogambo_khush_hua (1).mp3'),clip(3,'seh lenge thoda.mp3'),clip(4,'Kitne-Aadmi-The-Sholay.mp3'),clip(5,'WhatsApp Audio 2026.mp3'),clip(6,'control uday control nana patekar.mp3'),clip(7,'miracle miracle akshay.mp3')];const bad=path.join(tmp,'relieved-3.mp3');const keep=fs.readFileSync(bad);const junk=path.join(tmp,'x','relieved-3.mp3');fs.mkdirSync(path.dirname(junk));fs.writeFileSync(junk,'hello');
+ const ids=()=>p.evaluate(()=>Object.keys(DashBuddy.memeBufs).sort().join());
+ ok('no clips: note says so',/No movie clips/.test(await p.textContent('#memeMsg')));
+ await p.setInputFiles('#memeFiles',[...files,junk]);await p.waitForFunction(()=>/Added \d/.test(document.querySelector('#memeMsg').textContent));const a=await ids(),msg=await p.textContent('#memeMsg');
+ ok('clips find their meme by name',a==='accel-2,relieved-1,smooth-1,surprised-2,turn-4',a);ok('unknown and broken files are named',/WhatsApp Audio 2026/.test(msg)&&/relieved-3.mp3 \(/.test(msg),msg);
+ await p.click('li[data-id=smooth-1] button');await wait(p,400);const g=await p.evaluate(()=>[document.querySelector('#bubble').textContent,DashBuddy.Voice.track&&DashBuddy.Voice.dur===DashBuddy.memeBufs['smooth-1'].duration,DashBuddy.S.gag&&DashBuddy.S.gag.k]);ok('movie clip plays with lips and prop',g[1]&&g[2]==='shades',g);
+ await p.reload();await wait(p,600);await sound(p);await p.waitForFunction(()=>Object.keys(DashBuddy.memeBufs).length===5);ok('clips are still there after a reload',await ids()===a);
+ await p.evaluate(()=>{document.querySelector('#memeBox').open=true});await p.click('li[data-id=smooth-1] button:text("Remove")');await wait(p,300);await p.reload();await wait(p,600);ok('removed clip stays removed',!(await p.evaluate(()=>document.querySelector('li[data-id=smooth-1]').className)));
 })(),
 (async()=>{ // tilt levelling, recorder, replay, suggest
  const p=await np({'#memeSel':'lots'});
@@ -50,7 +63,7 @@ await Promise.all([
  await p.click('#driveReplay');await wait(p,200);await p.click('#driveNext');await wait(p,2600);ok('next event',await p.evaluate(()=>DashBuddy.replay.on));
 })(),
 (async()=>{ // smooth streak and break
- const p=await np({'#voiceSel':'chulbuli','#langSel':'hd','#memeSel':'some'});await sound(p);await wait(p,20500);
+ const p=await np({'#voiceSel':'chulbuli','#langSel':'hd','#memeSel':'some'});await sound(p);await addAll(p);await wait(p,20500);
  const s=await p.evaluate(async()=>{const D=DashBuddy,w=ms=>new Promise(r=>setTimeout(r,ms));D.S.drag=true;const iv=setInterval(()=>{D.S.tax=.08*Math.sin(performance.now()/300)},20);await w(1500);D.TRIP.streak=299.5;await w(1500);const a=[document.querySelector('#bubble').textContent,D.S.mood,D.TRIP.praised];await w(8000);D.TRIP.sinceBreak=7201;await w(300);const b=[document.querySelector('#bubble').textContent,D.S.mood];clearInterval(iv);return {a,b}});ok('smooth praise at 5 min',s.a[1]==='happy'&&s.a[2]===1&&s.a[0].length>5,s.a);ok('break reminder',/चाय/.test(s.b[0]),s.b);
 })(),
 (async()=>{const p=await np({'#voiceSel':'chulbuli'});await p.waitForFunction(()=>navigator.serviceWorker.controller,null,{timeout:10000});await sound(p);await p.context().setOffline(true);await p.reload();await wait(p,800);await sound(p);await p.click('[data-s=brake]');await wait(p,1200);ok('works offline with voice',await p.evaluate(()=>!!DashBuddy.Voice.src&&document.querySelectorAll('#voiceSel option').length>15));errs.splice(0,errs.length,...errs.filter(e=>!/ERR_(INTERNET|FAILED)/.test(e)))})()]);

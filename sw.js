@@ -1,6 +1,6 @@
 /* Lets Dash Buddy run with no signal. Page and lists: newest copy when online, saved copy when not.
    Voice clips: saved copy first, because a clip's sound never changes under the same name. */
-const CACHE = 'dash-buddy-v12';
+const CACHE = 'dash-buddy-v13';
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'manifest.webmanifest', 'icon-192.png', 'audio/voices.json', 'audio/memes.json', 'audio/lines.json', 'audio/clips.json'])).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('dash-buddy-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

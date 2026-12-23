@@ -1,78 +1,76 @@
 {
-  "about": "Bollywood and desi internet meme lines, each tied to the moment it fits. hd = Devanagari (what the voice reads), hi = Roman caption, gag = face prop, src = where the line comes from. Lines marked (adapted) are reworded for the car. Spoken by Buddy's own recorded voices: no film audio is used.",
+  "about": "Movie and viral meme lines, each tied to the moment it fits. id = code used to name a clip file, hd = Devanagari, hi = Roman caption, gag = face prop, src = where the line comes from. The sound is the original clip, added by the user on their own phone. No film audio is stored in this repository, and none may be committed.",
   "slots": {
     "start": [
-      { "hd": "डैश बडी। नाम तो सुना होगा!", "hi": "Dash Buddy. Naam toh suna hoga!", "gag": "shades", "src": "Dil To Pagal Hai (adapted)" },
-      { "hd": "चाबी कहाँ है?", "hi": "Chaabi kahaan hai?", "gag": "side", "src": "Gangs of Wasseypur" }
+      {"id": "start-1", "hd": "राहुल, नाम तो सुना होगा!", "hi": "Rahul, naam toh suna hoga!", "gag": "shades", "src": "Dil To Pagal Hai"},
+      {"id": "start-2", "hd": "चाबी कहाँ है?", "hi": "Chaabi kahaan hai?", "gag": "side", "src": "Gangs of Wasseypur"}
     ],
     "accel": [
-      { "hd": "अरे, इतनी जल्दी क्या है?!", "hi": "Arre, itni jaldi kya hai?!", "gag": "sweat", "src": "Phir Hera Pheri" },
-      { "hd": "कंट्रोल उदय, कंट्रोल!", "hi": "Control Uday, control!", "gag": "sweat", "src": "Welcome" },
-      { "hd": "उठा ले रे बाबा! मेरे को नहीं, इस एक्सीलेटर को!", "hi": "Utha le re baba! Mere ko nahi, is accelerator ko!", "gag": "tears", "src": "Hera Pheri (adapted)" },
-      { "hd": "मुझे घर जाना है!", "hi": "Mujhe ghar jaana hai!", "gag": "tears", "src": "Raazi" },
-      { "hd": "भाई साहब, ये किस लाइन में आ गए आप?", "hi": "Bhai sahab, yeh kis line mein aa gaye aap?", "gag": "side", "src": "Welcome" }
+      {"id": "accel-1", "hd": "अरे, इतनी जल्दी क्या है?!", "hi": "Arre, itni jaldi kya hai?!", "gag": "sweat", "src": "Phir Hera Pheri"},
+      {"id": "accel-2", "hd": "कंट्रोल उदय, कंट्रोल!", "hi": "Control Uday, control!", "gag": "sweat", "src": "Welcome"},
+      {"id": "accel-3", "hd": "उठा ले रे बाबा! मेरे को नहीं रे, इन दोनों को उठा ले!", "hi": "Utha le re baba! Mere ko nahi re, in dono ko utha le!", "gag": "tears", "src": "Hera Pheri"},
+      {"id": "accel-4", "hd": "मुझे घर जाना है!", "hi": "Mujhe ghar jaana hai!", "gag": "tears", "src": "Raazi"},
+      {"id": "accel-5", "hd": "भाई साहब, ये किस लाइन में आ गए आप?", "hi": "Bhai sahab, yeh kis line mein aa gaye aap?", "gag": "side", "src": "Welcome"}
     ],
     "brake": [
-      { "hd": "पचास रुपया काट, ओवरएक्टिंग का!", "hi": "Pachaas rupaya kaat, overacting ka!", "gag": "side", "src": "Hera Pheri" },
-      { "hd": "मेरी शक्तियों का गलत इस्तेमाल किया गया है, माँ!", "hi": "Meri shaktiyon ka galat istemaal kiya gaya hai, maa!", "gag": "tears", "src": "Krrish" },
-      { "hd": "ये क्या बेहूदा हरकत है!", "hi": "Yeh kya behooda harkat hai!", "gag": "steam", "src": "Hera Pheri" },
-      { "hd": "मेरे को तो ऐसा धक धक हो रेला है!", "hi": "Mere ko toh aisa dhak dhak ho rela hai!", "gag": "sweat", "src": "Phir Hera Pheri" }
+      {"id": "brake-1", "hd": "पचास रुपया काट, ओवरएक्टिंग का!", "hi": "Pachaas rupaya kaat, overacting ka!", "gag": "side", "src": "Hera Pheri"},
+      {"id": "brake-2", "hd": "मेरी शक्तियों का गलत इस्तेमाल किया गया है, माँ!", "hi": "Meri shaktiyon ka galat istemaal kiya gaya hai, maa!", "gag": "tears", "src": "Krrish"},
+      {"id": "brake-3", "hd": "ये क्या बेहूदा हरकत है!", "hi": "Yeh kya behooda harkat hai!", "gag": "steam", "src": "Hera Pheri"},
+      {"id": "brake-4", "hd": "मेरे को तो ऐसा धक धक हो रेला है!", "hi": "Mere ko toh aisa dhak dhak ho rela hai!", "gag": "sweat", "src": "Phir Hera Pheri"}
     ],
     "turn": [
-      { "hd": "इतना गलत कैसे हो सकता है?!", "hi": "Itna galat kaise ho sakta hai?!", "gag": "steam", "src": "Super 30" },
-      { "hd": "अच्छी बात नहीं है ये!", "hi": "Achhi baat nahi hai yeh!", "gag": "steam", "src": "Gangs of Wasseypur" },
-      { "hd": "बच्चा है तू मेरा! आराम से मोड़।", "hi": "Bachcha hai tu mera! Aaram se mod.", "gag": "side", "src": "Dhurandhar: The Revenge (adapted)" },
-      { "hd": "अरे ओ सांभा, कितने मोड़ थे?", "hi": "Arre o Sambha, kitne mod the?", "gag": "steam", "src": "Sholay (adapted)" },
-      { "hd": "मेरी खोपड़ी में कितना टेंशन है, तेरे को मालूम क्या?", "hi": "Meri khopdi mein kitna tension hai, tere ko maloom kya?", "gag": "steam", "src": "Phir Hera Pheri" }
+      {"id": "turn-1", "hd": "इतना गलत कैसे हो सकता है?!", "hi": "Itna galat kaise ho sakta hai?!", "gag": "steam", "src": "Super 30"},
+      {"id": "turn-2", "hd": "अच्छी बात नहीं है ये!", "hi": "Achhi baat nahi hai yeh!", "gag": "steam", "src": "Gangs of Wasseypur"},
+      {"id": "turn-3", "hd": "बच्चा है तू मेरा!", "hi": "Bachcha hai tu mera!", "gag": "side", "src": "Dhurandhar: The Revenge"},
+      {"id": "turn-4", "hd": "कितने आदमी थे?", "hi": "Kitne aadmi the?", "gag": "steam", "src": "Sholay"}
     ],
     "surprised": [
-      { "hd": "ये दुख काहे खतम नहीं होता बे!", "hi": "Yeh dukh kaahe khatam nahi hota be!", "gag": "tears", "src": "Masaan" },
-      { "hd": "सह लेंगे थोड़ा।", "hi": "Seh lenge thoda.", "gag": "shades", "src": "Welcome" },
-      { "hd": "बसंती, इन गड्ढों के सामने मत नाचना!", "hi": "Basanti, in gaddhon ke saamne mat naachna!", "gag": "sweat", "src": "Sholay (adapted)" }
+      {"id": "surprised-1", "hd": "ये दुख काहे खतम नहीं होता बे!", "hi": "Yeh dukh kaahe khatam nahi hota be!", "gag": "tears", "src": "Masaan"},
+      {"id": "surprised-2", "hd": "सह लेंगे थोड़ा।", "hi": "Seh lenge thoda.", "gag": "shades", "src": "Welcome"},
+      {"id": "surprised-3", "hd": "बसंती, इन कुत्तों के सामने मत नाचना!", "hi": "Basanti, in kutton ke saamne mat naachna!", "gag": "sweat", "src": "Sholay"}
     ],
     "relieved": [
-      { "hd": "मिरेकल! मिरेकल!", "hi": "Miracle! Miracle!", "gag": "stars", "src": "Welcome" },
-      { "hd": "देखो, ये ज़िंदा हैं!", "hi": "Dekho, yeh zinda hain!", "gag": "side", "src": "Welcome" },
-      { "hd": "ऑल इज़ वेल! ऑल इज़ वेल!", "hi": "All izz well! All izz well!", "gag": "hearts", "src": "3 Idiots" },
-      { "hd": "बड़े बड़े शहरों में ऐसी छोटी छोटी बातें होती रहती हैं।", "hi": "Bade bade shehron mein aisi chhoti chhoti baatein hoti rehti hain.", "gag": "shades", "src": "Dilwale Dulhania Le Jayenge" }
+      {"id": "relieved-1", "hd": "मिरेकल! मिरेकल!", "hi": "Miracle! Miracle!", "gag": "stars", "src": "Welcome"},
+      {"id": "relieved-2", "hd": "देखो, ये ज़िंदा हैं!", "hi": "Dekho, yeh zinda hain!", "gag": "side", "src": "Welcome"},
+      {"id": "relieved-3", "hd": "ऑल इज़ वेल! ऑल इज़ वेल!", "hi": "All izz well! All izz well!", "gag": "hearts", "src": "3 Idiots"},
+      {"id": "relieved-4", "hd": "बड़े बड़े शहरों में ऐसी छोटी छोटी बातें होती रहती हैं।", "hi": "Bade bade shehron mein aisi chhoti chhoti baatein hoti rehti hain.", "gag": "shades", "src": "Dilwale Dulhania Le Jayenge"}
     ],
     "dizzy": [
-      { "hd": "ये किस लाइन में आ गया मैं, भाई साहब!", "hi": "Yeh kis line mein aa gaya main, bhai sahab!", "gag": "sweat", "src": "Welcome (adapted)" },
-      { "hd": "मैं कहाँ हूँ? चाबी कहाँ है?", "hi": "Main kahaan hoon? Chaabi kahaan hai?", "gag": "sweat", "src": "Gangs of Wasseypur (adapted)" }
+      {"id": "dizzy-1", "hd": "मेरी खोपड़ी में कितना टेंशन है, तेरे को मालूम क्या?", "hi": "Meri khopdi mein kitna tension hai, tere ko maloom kya?", "gag": "steam", "src": "Phir Hera Pheri"}
     ],
     "curious": [
-      { "hd": "गोवा इज़ ऑन!", "hi": "Goa is on!", "gag": "stars", "src": "Chennai Express" },
-      { "hd": "अरे बेटी पुष्पा, कहाँ जा रही हो अपने गधे पे बैठ कर?", "hi": "Arre beti Pushpa, kahaan jaa rahi ho apne gadhe pe baith kar?", "gag": "side", "src": "Bhool Bhulaiyaa" }
+      {"id": "curious-1", "hd": "गोवा इज़ ऑन!", "hi": "Goa is on!", "gag": "stars", "src": "Chennai Express"},
+      {"id": "curious-2", "hd": "अरे बेटी पुष्पा, कहाँ जा रही हो अपने गधे पे बैठ कर?", "hi": "Arre beti Pushpa, kahaan jaa rahi ho apne gadhe pe baith kar?", "gag": "side", "src": "Bhool Bhulaiyaa"}
     ],
     "sleepy": [
-      { "hd": "आज हमारा मौन व्रत है।", "hi": "Aaj hamara maun vrat hai.", "gag": "side", "src": "Ravi Kishan, 2026" },
-      { "hd": "पिक्चर अभी बाकी है, मेरे दोस्त!", "hi": "Picture abhi baaki hai, mere dost!", "gag": "shades", "src": "Om Shanti Om" },
-      { "hd": "हम जहाँ खड़े हो जाते हैं, लाइन वहीं से शुरू होती है।", "hi": "Hum jahaan khade ho jaate hain, line wahin se shuru hoti hai.", "gag": "shades", "src": "Kaalia" }
+      {"id": "sleepy-1", "hd": "आज हमारा मौन व्रत है।", "hi": "Aaj hamara maun vrat hai.", "gag": "side", "src": "Ravi Kishan, 2026"},
+      {"id": "sleepy-2", "hd": "पिक्चर अभी बाकी है, मेरे दोस्त!", "hi": "Picture abhi baaki hai, mere dost!", "gag": "shades", "src": "Om Shanti Om"},
+      {"id": "sleepy-3", "hd": "हम जहाँ खड़े हो जाते हैं, लाइन वहीं से शुरू होती है।", "hi": "Hum jahaan khade ho jaate hain, line wahin se shuru hoti hai.", "gag": "shades", "src": "Kaalia"}
     ],
     "vibe": [
-      { "hd": "कृष का गाना सुनेगा?", "hi": "Krrish ka gaana sunega?", "gag": "stars", "src": "Viral, 2026" },
-      { "hd": "अभी मज़ा आएगा ना, भिड़ू! क्या गाना है!", "hi": "Abhi maza aayega na, bhidu! Kya gaana hai!", "gag": "shades", "src": "Johny Lever (adapted)" }
+      {"id": "vibe-1", "hd": "कृष का गाना सुनेगा?", "hi": "Krrish ka gaana sunega?", "gag": "stars", "src": "Viral audio, 2026"},
+      {"id": "vibe-2", "hd": "अभी मज़ा आएगा ना, भिड़ू!", "hi": "Abhi maza aayega na, bhidu!", "gag": "shades", "src": "Johny Lever"}
     ],
     "horn": [
-      { "hd": "सुनाई दे रहा है, बहरा नहीं हूँ मैं!", "hi": "Sunai de raha hai, behra nahi hoon main!", "gag": "steam", "src": "Animal" },
-      { "hd": "हम कोई मंदिर का घंटा हैं, कि कोई भी आके बजा जाता है?", "hi": "Hum koi mandir ka ghanta hain, ki koi bhi aake baja jaata hai?", "gag": "steam", "src": "Hungama" },
-      { "hd": "ज़ोर ज़ोर से बोल के लोगों को स्कीम बता दे!", "hi": "Zor zor se bol ke logon ko scheme bata de!", "gag": "side", "src": "Phir Hera Pheri" }
+      {"id": "horn-1", "hd": "सुनाई दे रहा है, बहरा नहीं हूँ मैं!", "hi": "Sunai de raha hai, behra nahi hoon main!", "gag": "steam", "src": "Animal"},
+      {"id": "horn-2", "hd": "हम कोई मंदिर का घंटा हैं, कि कोई भी आके बजा जाता है?", "hi": "Hum koi mandir ka ghanta hain, ki koi bhi aake baja jaata hai?", "gag": "steam", "src": "Hungama"},
+      {"id": "horn-3", "hd": "ज़ोर ज़ोर से बोल के लोगों को स्कीम बता दे!", "hi": "Zor zor se bol ke logon ko scheme bata de!", "gag": "side", "src": "Phir Hera Pheri"}
     ],
     "smooth": [
-      { "hd": "मोगैम्बो खुश हुआ!", "hi": "Mogambo khush hua!", "gag": "shades", "src": "Mr. India" },
-      { "hd": "सो ब्यूटीफुल, सो एलिगेंट, जस्ट लुकिंग लाइक अ वाओ!", "hi": "So beautiful, so elegant, just looking like a wow!", "gag": "hearts", "src": "Jasmeen Kaur, viral" },
-      { "hd": "जहाँपनाह, तुसी ग्रेट हो! तोहफ़ा कबूल करो!", "hi": "Jahanpanah, tussi great ho! Tohfa kabool karo!", "gag": "hearts", "src": "3 Idiots" },
-      { "hd": "पेट्रोल बच रहा है! पैसा ही पैसा होगा!", "hi": "Petrol bach raha hai! Paisa hi paisa hoga!", "gag": "stars", "src": "Phir Hera Pheri (adapted)" },
-      { "hd": "नाम, पहचान, स्मूद ड्राइविंग! मनी फ़ॉलोज़ माय ब्रदर!", "hi": "Naam, pehchaan, smooth driving! Money follows my brother!", "gag": "shades", "src": "Ravi Kishan, 2026 (adapted)" },
-      { "hd": "भगवान का दिया सब कुछ है। दौलत है, शोहरत है, इज़्ज़त है।", "hi": "Bhagwan ka diya sab kuch hai. Daulat hai, shohrat hai, izzat hai.", "gag": "shades", "src": "Welcome" }
+      {"id": "smooth-1", "hd": "मोगैम्बो खुश हुआ!", "hi": "Mogambo khush hua!", "gag": "shades", "src": "Mr. India"},
+      {"id": "smooth-2", "hd": "सो ब्यूटीफुल, सो एलिगेंट, जस्ट लुकिंग लाइक अ वाओ!", "hi": "So beautiful, so elegant, just looking like a wow!", "gag": "hearts", "src": "Jasmeen Kaur, viral"},
+      {"id": "smooth-3", "hd": "जहाँपनाह, तुसी ग्रेट हो! तोहफ़ा कबूल करो!", "hi": "Jahanpanah, tussi great ho! Tohfa kabool karo!", "gag": "hearts", "src": "3 Idiots"},
+      {"id": "smooth-4", "hd": "पैसा ही पैसा होगा!", "hi": "Paisa hi paisa hoga!", "gag": "stars", "src": "Phir Hera Pheri"},
+      {"id": "smooth-5", "hd": "मनी फ़ॉलोज़ माय ब्रदर!", "hi": "Money follows my brother!", "gag": "shades", "src": "Ravi Kishan, podcast, 2026"},
+      {"id": "smooth-6", "hd": "भगवान का दिया सब कुछ है। दौलत है, शोहरत है, इज़्ज़त है।", "hi": "Bhagwan ka diya sab kuch hai. Daulat hai, shohrat hai, izzat hai.", "gag": "shades", "src": "Welcome"}
     ],
     "boop": [
-      { "hd": "हमारे भाई को कोई छू भी नहीं सकता!", "hi": "Humare bhai ko koi chhoo bhi nahi sakta!", "gag": "steam", "src": "Welcome" },
-      { "hd": "कंट्रोल मजनू, कंट्रोल!", "hi": "Control Majnu, control!", "gag": "hearts", "src": "Welcome" },
-      { "hd": "मस्त जोक मारा है! हँस रे!", "hi": "Mast joke maara hai! Hass re!", "gag": "hearts", "src": "Phir Hera Pheri" }
+      {"id": "boop-1", "hd": "हमारे भाई को कोई छू भी नहीं सकता!", "hi": "Humare bhai ko koi chhoo bhi nahi sakta!", "gag": "steam", "src": "Welcome"},
+      {"id": "boop-2", "hd": "कंट्रोल मजनू, कंट्रोल!", "hi": "Control Majnu, control!", "gag": "hearts", "src": "Welcome"},
+      {"id": "boop-3", "hd": "मस्त जोक मारा है! हँस रे!", "hi": "Mast joke maara hai! Hass re!", "gag": "hearts", "src": "Phir Hera Pheri"}
     ],
     "break": [
-      { "hd": "हेलो फ्रेंड्स, चाय पी लो!", "hi": "Hello friends, chai pee lo!", "gag": "hearts", "src": "Viral chai aunty reel" }
+      {"id": "break-1", "hd": "हेलो फ्रेंड्स, चाय पी लो!", "hi": "Hello friends, chai pee lo!", "gag": "hearts", "src": "Viral chai aunty reel"}
     ]
   }
 }
