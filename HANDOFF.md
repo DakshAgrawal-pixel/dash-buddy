@@ -12,7 +12,7 @@ This project is DASH BUDDY: a dashboard robot companion for a car, built by Daks
 Source of truth is the GitHub repo https://github.com/DakshAgrawal-pixel/dash-buddy . Read HANDOFF.md in that repo first, then project-backup/memory/*.md for detailed history. Attach the repo with push access before working on the site.
 
 Rules:
-- The live simulator is index.html in the repo, served by GitHub Pages from the gh-pages branch. Every release: bump the version label in the page header (currently v11), push to BOTH main and gh-pages (git push origin main:gh-pages), and tell me what changed.
+- The live simulator is index.html in the repo, served by GitHub Pages from the gh-pages branch. Every release: bump the version label in the page header (currently v12), push to BOTH main and gh-pages (git push origin main:gh-pages), and tell me what changed.
 - Colours: green, cyan, amber, lime. Never pink.
 - Hardware budget Rs 2,000-3,500.
 - Safety: the face runs in a real moving car. Never add lines or modes that urge speeding or rash driving ("baddie mode" was declined). Swearing mode is playful, never slurs at groups.
@@ -31,7 +31,21 @@ Reactions: gentle driving = relaxed; hard brake or launch = scared, scream, shak
 
 ---
 
-## 3. Where things stand (as of 2026-12-05, last work done)
+## 3. Where things stand
+
+### v12 (2026-12-23)
+
+- **New face:** big round eyes, large pupils with highlights, small mouth, amber cheeks only when happy. All moods, props (shades, tears, sweat, steam, stars, hearts, side-eye) and one shared mouth are in "the face" block of `index.html`.
+- **Lip sync from the real sound:** `lipTrack()` turns each clip into open / wide / round / teeth at 60 per second; the mouth reads it at the moment the speaker plays, including Bluetooth delay. No voice, no mouth movement (except a small "o" on bumps and a yawn). Music never moves the lips. Browser speech gives no sound access, so its lips follow the letters.
+- **Memes:** 45 lines in `audio/memes.json`, each with its moment, face prop and source film. They replace normal lines (off / now and then / often), so he does not talk more. No film audio is used.
+- **New voice Chulbuli** (free, offline Kokoro model): every Hindi, English and meme line, 199 clips. See `project-backup/voice-packs/chulbuli/`. Saanvik has NOT recorded the memes: with Saanvik he uses none, unless "Let Chulbuli say the memes" is ticked. **To do when ElevenLabs credits reset (about 2027-01-04): record `audio/memes.json` with Saanvik.**
+- **Drive recorder:** no test drive was ever recorded before v12 (checked repo, memory and Drive). Phone drives are now saved on the phone as CSV, and can be shared, replayed in the simulator and used to suggest settings.
+- **Logic fixes:** face keeps its mood until the line ends; a reaction interrupts chat; one long bend counts once; a leaning phone mount is levelled using gravity; same behaviour on 60, 90 and 120 Hz phones; no napping while driving.
+- **Also new:** smoothness score, praise after 5 smooth minutes, chai break after 2 hours, tap and stroke reactions, night dimming, round display preview, works offline (`sw.js`), can be added to the home screen.
+- **Tests:** `node tests/browser-test.js` (needs Playwright). All used made-up sensor data. **Next: a real drive with v12, then tune from its CSV.** The "moving" limit (0.012 g of vibration) is a guess until then.
+- When releasing, change the cache name in `sw.js` too.
+
+### v11 (2026-12-05)
 
 **Live simulator v11:** https://dakshagrawal-pixel.github.io/dash-buddy/ (repo commit b718005)
 
@@ -70,8 +84,11 @@ Reactions: gentle driving = relaxed; hard brake or launch = scared, scream, shak
 
 | Path | What |
 |---|---|
-| `index.html` | Live simulator (v11) |
+| `index.html` | Live simulator (v12) |
 | `audio/` | All voice clips + `voices.json`, `lines.json`, `clips.json`, audio README |
+| `audio/memes.json` | Meme lines, moments, props, sources |
+| `sw.js`, `manifest.webmanifest`, `icon-*.png` | Offline use and home screen icon |
+| `tests/browser-test.js` | Browser tests |
 | `HANDOFF.md` | This file |
 | `project-backup/memory/` | The old project's memory notes, word for word (most detailed history) |
 | `project-backup/voice-packs/` | Line texts (`texts.py`, `hindi_set.py`), pack lists (`packs2.py/json`), cut scripts, cut-point manifests |

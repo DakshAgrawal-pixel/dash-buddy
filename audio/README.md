@@ -29,3 +29,7 @@ used for lines the chosen voice did not record (Swearing: reyaansh, niharika; Sa
 - Lines with no clip (music and mood lines) use the browser voice: an English voice for English, a Hindi voice reading Devanagari otherwise.
 
 To change a line, record it again, replace the clip and update the text in both `index.html` and `voices.json`.
+
+## Memes and Chulbuli (v12)
+`memes.json` lists the meme lines by moment. To add one, add its Hindi text (`hd`), Roman caption (`hi`), face prop (`gag`: shades, tears, sweat, steam, stars, hearts or side) and source, then record the `hd` text and add the clip under that exact text in `voices.json`.
+`voices/chulbuli/` is a free offline voice (Kokoro-82M, Apache 2.0) that has every line.

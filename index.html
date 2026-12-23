@@ -1,5 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0"><title>Dash Buddy Digital Twin</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#070b12">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
 /* Layout: robot screen + music on the left, drive input + tuning + log on the right. Screen stays dark in both themes, like the real display. */
@@ -90,7 +94,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
 <div class="wrap">
   <header>
     <h1>Dash Buddy</h1>
-    <span class="sub">v11 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
+    <span class="sub">v12 &middot; Digital twin of the dashboard companion. Tune it here, then port the same logic to the ESP32.</span>
   </header>
 
   <div class="cols">
@@ -124,10 +128,29 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
           <label><input type="checkbox" id="swearChk"> Swearing mode (sharp turns, high g)</label>
           <label><input type="checkbox" id="sassChk"> Sassy mode (roasts you when things are calm)</label>
         </div>
+        <h2 style="margin-top:18px">Bollywood memes</h2>
+        <div class="row phone">
+          <select id="memeSel" aria-label="How often he uses memes">
+            <option value="off">Memes: off</option>
+            <option value="some">Memes: now and then</option>
+            <option value="lots" selected>Memes: often</option>
+          </select>
+          <select id="memeSlot" aria-label="Moment to preview"></select>
+          <button id="memeBtn">Play a meme</button>
+        </div>
+        <div class="row phone" style="margin-top:8px">
+          <label><input type="checkbox" id="borrowChk"> Let Chulbuli say the memes my voice has not recorded</label>
+        </div>
+        <p class="note" id="memeMsg">Memes take the place of his normal lines at the right moment. They do not make him talk more.</p>
         <div class="row" style="margin-top:8px">
           <button id="fsBtn">Full-screen face</button>
         </div>
-        <p class="note">Full-screen face turns the whole screen into Dash Buddy, keeps the screen awake and keeps sensors, mic and sound running. Set everything up first. Double-tap or long-press the face to exit.</p>
+        <div class="row phone" style="margin-top:8px">
+          <label><input type="checkbox" id="dimChk" checked> Dim the face at night</label>
+          <label><input type="checkbox" id="capChk"> Captions on the full-screen face (for passengers)</label>
+          <label><input type="checkbox" id="roundChk"> Preview on the 1.28" round display</label>
+        </div>
+        <p class="note">Full-screen face turns the whole screen into Dash Buddy, keeps the screen awake and keeps sensors, mic and sound running. Set everything up first. Double-tap or long-press the face to exit. Tap him once to boop him, stroke him to make him happy.</p>
         <p class="note" id="clipMsg">Sound plays only after you turn it on. Your own recordings replace the built-in sounds: name each file after its moment (startup, brake, accel, turn, vibe), for example brake.mp3 or brake-2.mp3, then load them here. Clips: none.</p>
       </section>
 
@@ -195,6 +218,36 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
         </div>
       </section>
 
+      <section class="panel" aria-label="Drive recorder">
+        <h2>This drive</h2>
+        <div class="read">
+          <div><b id="tScore">100</b><span>smoothness</span></div>
+          <div><b id="tStreak">0:00</b><span>smooth streak</span></div>
+          <div><b id="tTime">0:00</b><span>moving time</span></div>
+        </div>
+        <div class="stat">
+          <span>Brakes: <b id="tBrake">0</b></span><span>Launches: <b id="tAccel">0</b></span><span>Turns: <b id="tTurn">0</b></span>
+          <span>Bumps: <b id="tBump">0</b></span><span>Peak: <b id="tPeak">0.00 g</b></span><button id="tReset">Reset</button>
+        </div>
+        <h2 style="margin-top:18px">Drive recorder</h2>
+        <div class="row phone">
+          <label><input type="checkbox" id="recChk" checked> Record every drive on this phone</label>
+          <span class="sub" id="recMsg">Starts with the phone sensors.</span>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <select id="driveSel" aria-label="Saved drives"><option value="">No saved drives yet</option></select>
+          <label class="btn">Open a drive file<input id="driveFile" type="file" accept=".csv,text/csv"></label>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="driveSend">Save or share file</button>
+          <button id="driveReplay" aria-pressed="false">Replay</button>
+          <button id="driveNext">Next event</button>
+          <button id="driveTune">Suggest settings</button>
+          <button id="driveDel">Delete</button>
+        </div>
+        <p class="note" id="driveMsg">Drives stay on this phone until you share them. The file holds sensor readings, moods and events. It holds no sound and no location.</p>
+      </section>
+
       <section class="panel" aria-label="Tuning">
         <h2>Tuning</h2>
         <div class="slider"><label for="sCalm">Ignore below</label><output id="oCalm">0.12 g</output>
@@ -235,6 +288,8 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   const HOLD = 1400, COOL = 2600, RANGE = .8;
   const S = { vz: 0, tvz: 0, ax: 0, ay: 0, tax: 0, tay: 0, mood: 'idle', until: 0, cool: 0, scen: null, drag: false, sound: false };
   const M = { hornAt: -1e9, hornNew: false, toneSince: 0, music: false, musicUntil: 0, regSince: 0, floor: null, prevB: 0, n: 0, bass: 0, loud: 0, beats: [], last: 0, pulse: 0, active: false, vibe: false, hist: [], src: 'none' };
+  /* phone and trip state shared by the blocks below */
+  const TRIP = { moving: 0, streak: 0, best: 0, brake: 0, accel: 0, turn: 0, bump: 0, peak: 0, vib: 0, isMoving: false, praised: 0, sinceBreak: 0, stopped: 0, breaks: 0 };
   let dpr = 1, frameN = 0, prevMood = 'idle', lastVibeLog = 0, bubbleUntil = 0;
 
   /* ---------- scenarios (g-force over time) ---------- */
@@ -296,7 +351,9 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   const isClipVoice = v => v !== 'speech' && v !== 'none';
   function clipFor(text) {
     const v = $('#voiceSel').value, t = SPEAK[text] || text;
-    return (voiceBufs[v] && voiceBufs[v][t]) || null; /* only the voice you picked, never another one */
+    const own = (voiceBufs[v] && voiceBufs[v][t]) || null; /* only the voice you picked, never another one... */
+    if (own || !MEME[text] || !$('#borrowChk').checked || !isClipVoice(v)) return own;
+    return (voiceBufs[MEME_VOICE] && voiceBufs[MEME_VOICE][t]) || null; /* ...unless you ticked the box, and then only for memes */
   }
   /* pick a line from a pool; with a recorded voice, prefer lines that voice has recorded */
   function pickLine(pool) {
@@ -325,14 +382,90 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     { re: /playlist|music|song|singing|beat|bass|gaan|gaana|gaane|गान|बीट|बेस|प्लेलिस्ट/i, on: () => M.music }
   ];
   function ctxOK(t) { const sp = (typeof SPEAK !== 'undefined' && SPEAK[t]) || ''; return CTX.every(c => !(c.re.test(t) || c.re.test(sp)) || c.on()); }
-  function voiceLine(text, delay) {
+  /* ---------- lip sync ----------
+     The mouth is driven by the sound itself. Each clip is analysed once into a track of mouth shapes, 60 per
+     second, and the face reads the track at the moment the speaker is playing. The same track can be made
+     offline and stored next to each clip for the ESP32. */
+  const LIP_FPS = 60, LIPS = new WeakMap();
+  function fft(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+    for (let len = 2; len <= n; len <<= 1) {
+      const a = -2 * Math.PI / len, half = len >> 1;
+      for (let k = 0; k < half; k++) {
+        const wr = Math.cos(a * k), wi = Math.sin(a * k);
+        for (let i = k; i < n; i += len) {
+          const j = i + half, xr = re[j] * wr - im[j] * wi, xi = re[j] * wi + im[j] * wr;
+          re[j] = re[i] - xr; im[j] = im[i] - xi; re[i] += xr; im[i] += xi;
+        }
+      }
+    }
+  }
+  /* returns 4 numbers per frame: open (jaw), wide (ee), round (oo), teeth (s, sh) */
+  function lipTrack(buf) {
+    if (LIPS.has(buf)) return LIPS.get(buf);
+    const x = buf.getChannelData(0), sr = buf.sampleRate, N = sr > 30000 ? 1024 : 512, frames = Math.ceil(buf.duration * LIP_FPS);
+    const out = new Float32Array(frames * 4), lv = new Float32Array(frames), re = new Float32Array(N), im = new Float32Array(N), band = [];
+    const edges = [[180, 450], [450, 1000], [1000, 1900], [1900, 3400], [4000, 9000]].map(([a, b]) => [Math.round(a * N / sr), Math.min(N / 2 - 1, Math.round(b * N / sr))]);
+    for (let f = 0; f < frames; f++) {
+      const mid = Math.round((f + .5) / LIP_FPS * sr); let e = 0;
+      for (let i = 0; i < N; i++) { const s = x[mid - N / 2 + i] || 0; e += s * s; re[i] = s * (.5 - .5 * Math.cos(2 * Math.PI * i / (N - 1))); im[i] = 0; }
+      lv[f] = Math.sqrt(e / N); fft(re, im);
+      band.push(edges.map(([a, b]) => { let t = 0; for (let i = a; i <= b; i++) t += re[i] * re[i] + im[i] * im[i]; return Math.sqrt(t); }));
+    }
+    const ref = Math.max(.01, Float32Array.from(lv).sort()[Math.floor(frames * .92)] || 0);
+    /* every voice has its own tone, so "bright" and "dark" are judged against the rest of the same clip */
+    const say = []; for (let f = 0; f < frames; f++) if (lv[f] > ref * .15) say.push(f);
+    const feat = fn => { const v = band.map(b => Math.log(fn(b) + 1e-4)), s = say.map(f => v[f]).sort((a, b) => a - b), at = q => s[Math.floor((s.length - 1) * q)] || 0, lo = at(.6), hi = Math.max(at(.95), lo + .5); return v.map(x => clamp((x - lo) / (hi - lo), 0, 1)); };
+    const W3 = feat(b => b[3] / (b[1] + b[2] * .5 + 1e-6)), R3 = feat(b => (b[0] + b[1] * .35) / (b[2] + b[3] + b[1] * .35 + 1e-6)), J3 = feat(b => (b[1] + b[2] * .6) / (b[0] + b[3] + 1e-6));
+    for (let f = 0; f < frames; f++) {
+      const loud = clamp((lv[f] / ref - .07) / .8, 0, 1), b = band[f];
+      const teeth = clamp((b[4] / (b[0] + b[1] + b[2] + b[3] + 1e-6) - .13) * 2.4, 0, 1), wide = W3[f] * (1 - teeth), rnd = R3[f] * (1 - wide);
+      out[f * 4] = Math.pow(loud, .7) * (.62 + .38 * J3[f]) * (1 - .6 * teeth) * (1 - .3 * Math.max(rnd, wide));
+      out[f * 4 + 1] = wide * Math.sqrt(loud); out[f * 4 + 2] = rnd * Math.sqrt(loud); out[f * 4 + 3] = teeth * Math.min(1, loud * 2.5);
+    }
+    LIPS.set(buf, out); return out;
+  }
+  /* what is coming out of the speaker now. pri 2 = reaction, 1 = chat */
+  const Voice = { src: null, gain: null, track: null, t0: 0, rate: 1, dur: 0, pri: 0, text: '' };
+  const Talk = { on: false, t0: 0, text: '', from: 0 }; /* browser speech: no access to its sound */
+  const lip = { open: 0, wide: 0, round: 0, teeth: 0 };
+  function voicePos() { /* seconds into the clip as heard, counting the delay of the speaker (Bluetooth can add 0.2 s) */
+    if (!Voice.src || !actx || actx.state !== 'running') return -1;
+    return (actx.currentTime - (actx.outputLatency || actx.baseLatency || 0) - Voice.t0) * Voice.rate;
+  }
+  const isTalking = () => { const p = voicePos(); return (p >= 0 && p < Voice.dur) || Talk.on; };
+  function stepLips(now) {
+    let o = 0, w = 0, r = 0, t = 0; const p = voicePos();
+    if (p >= 0 && p < Voice.dur) {
+      const f = p * LIP_FPS, i = Math.min(Math.floor(f), Voice.track.length / 4 - 1), j = Math.min(i + 1, Voice.track.length / 4 - 1), k = f - Math.floor(f), T4 = Voice.track;
+      const at = c => T4[i * 4 + c] * (1 - k) + T4[j * 4 + c] * k;
+      o = at(0); w = at(1); r = at(2); t = at(3);
+    } else if (Talk.on) { /* follow the letters, about 13 a second, corrected at each word the browser reports */
+      const ch = Talk.text[Math.min(Talk.text.length - 1, Math.floor(Talk.from + (now - Talk.t0) / 75))] || ' ';
+      if (/[aAआअाऐऔ]/.test(ch)) o = .9; else if (/[eiyEIYइईिीएे]/.test(ch)) { o = .4; w = .8; } else if (/[ouwOUWउऊुूओो]/.test(ch)) { o = .5; r = .9; }
+      else if (/[\s.,!?।]/.test(ch)) o = 0; else if (/[sSzसशष]/.test(ch)) { o = .15; t = .8; } else o = .22;
+    }
+    lip.open += (o - lip.open) * (o > lip.open ? .6 : .45); lip.wide += (w - lip.wide) * .35; lip.round += (r - lip.round) * .35; lip.teeth += (t - lip.teeth) * .4;
+    if (lip.open < .004) lip.open = 0;
+  }
+  function stopVoice() { /* a quick fade, so a cut line does not click */
+    if (Voice.src) { try { Voice.gain.gain.setTargetAtTime(0, actx.currentTime, .02); Voice.src.stop(actx.currentTime + .12); } catch (e) {} Voice.src = null; }
+    if (Talk.on) { Talk.on = false; try { speechSynthesis.cancel(); } catch (e) {} }
+    voiceBusy = 0;
+  }
+  function playVoice(b, delay, vol, rate, pri, text) {
+    const src = actx.createBufferSource(), g = actx.createGain();
+    src.buffer = b; src.playbackRate.value = rate; g.gain.value = vol; src.connect(g); g.connect(master);
+    const t0 = actx.currentTime + delay; src.start(t0);
+    Object.assign(Voice, { src, gain: g, track: lipTrack(b), t0, rate, dur: b.duration, pri, text });
+    src.onended = () => { if (Voice.src === src) Voice.src = null; };
+    voiceBusy = performance.now() + (delay + b.duration / rate) * 1000;
+  }
+  function voiceLine(text, delay, pri) {
     const b = clipFor(text);
     if (!b || !actx) return false;
-    const src = actx.createBufferSource(), g = actx.createGain();
-    const rate = $('#robotFx').checked ? 1.18 : 1;
-    src.buffer = b; src.playbackRate.value = rate; g.gain.value = 1.1; src.connect(g); g.connect(master);
-    src.start(actx.currentTime + delay);
-    voiceBusy = performance.now() + (delay + b.duration / rate) * 1000;
+    playVoice(b, delay, 1.1, $('#robotFx').checked ? 1.18 : 1, pri, text);
     return true;
   }
 
@@ -392,15 +525,13 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   const SYNTH_LEN = { startup: .7, brake: .9, accel: .7, turn: .78, vibe: .35 };
 
   /* returns seconds of audio started, so the voice can wait its turn */
-  function playFx(kind) {
+  function playFx(kind, pri) {
     if (!S.sound || !actx) return 0;
     fxSetup();
     const t = actx.currentTime + .02, list = clips[kind];
     if (list && list.length) {
       const b = list[Math.floor(Math.random() * list.length)];
-      const src = actx.createBufferSource(), g = actx.createGain();
-      src.buffer = b; g.gain.value = 1; src.connect(g); g.connect(master); src.start(t);
-      voiceBusy = performance.now() + b.duration * 1000;
+      playVoice(b, .02, 1, 1, pri, '');
       return -b.duration; /* negative: a clip played, it is the voice */
     }
     SYNTH[kind](t);
@@ -410,22 +541,34 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   let lastChat = -1e9; /* last time he spoke on his own (not a reaction) */
   const CHAT_GAP = 20000;
   function chatOK(now) { return now - lastChat > (M.music ? cfg.gap * 1000 : CHAT_GAP); }
-  function say(text, kind, fxKind) {
-    $('#bubble').textContent = text; bubbleUntil = performance.now() + 2600;
-    if (!S.sound) return;
-    if (!actx) initAudio();
-    if (performance.now() < voiceBusy - 400) return; /* still talking, keep it to the bubble */
-    const len = fxKind ? playFx(fxKind) : 0;
-    if (len < 0) return; /* a recorded clip carries the voice */
-    const mode = $('#voiceSel').value;
-    /* a recorded voice says only what it recorded: an unrecorded line stays a caption, no other voice */
-    if (isClipVoice(mode)) { voiceLine(text, len + .05); return; }
-    if (mode === 'speech' && 'speechSynthesis' in window) {
+  /* returns true if the line was shown. pri 2 (a reaction) may cut off pri 1 (chat); nothing cuts off a reaction. */
+  function say(text, kind, fxKind, pri = 1) {
+    if (!text) return false;
+    const t = performance.now();
+    if (S.sound) {
+      if (!actx) initAudio();
+      if (t < voiceBusy) { if (pri <= Voice.pri) return false; stopVoice(); }
+    }
+    $('#bubble').textContent = text; bubbleUntil = t + 2600;
+    S.gag = MEME[text] ? { k: MEME[text].gag, t0: t, until: t + 3200 } : null;
+    if (!S.sound) return true;
+    Voice.pri = pri;
+    const len = fxKind ? playFx(fxKind, pri) : 0;
+    if (len >= 0) { /* negative: one of your own recordings carries the voice */
+      const mode = $('#voiceSel').value;
+      if (isClipVoice(mode)) voiceLine(text, len + .05, pri); /* an unrecorded line stays a caption, no other voice */
+      else if (mode === 'speech' && 'speechSynthesis' in window) speakLine(text, kind, len);
+    }
+    if (voiceBusy > t) { bubbleUntil = voiceBusy + 400; if (S.gag) S.gag.until = voiceBusy + 500; }
+    return true;
+  }
+  function speakLine(text, kind, len) {
+      voiceBusy = performance.now() + len * 1000 + 400 + text.length * 85; /* a guess, corrected when it really ends */
       setTimeout(() => {
         try {
           speechSynthesis.cancel();
           /* Hindi and Hinglish are spoken from Devanagari by a Hindi voice; English by an English voice */
-          const hindi = lang() !== 'en';
+          const hindi = lang() !== 'en' || !!SPEAK[text] || /[\u0900-\u097F]/.test(text);
           const u = new SpeechSynthesisUtterance(hindi ? (SPEAK[text] || text) : text);
           u.pitch = kind === 'angry' ? .8 : 1.5; u.rate = kind === 'angry' ? 1.05 : 1.15;
           const vs = speechSynthesis.getVoices();
@@ -433,11 +576,59 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
             : (vs.find(x => /^en[-_]US/i.test(x.lang) && x.localService) || vs.find(x => /^en[-_](US|GB)/i.test(x.lang)) || vs.find(x => /^en/i.test(x.lang) && !/IN/i.test(x.lang)));
           u.lang = hindi ? 'hi-IN' : 'en-US'; if (v) { u.voice = v; u.lang = v.lang; }
           if (hindi) u.rate = Math.min(u.rate, 1.05);
+          u.onstart = () => { Talk.on = true; Talk.t0 = performance.now(); Talk.from = 0; Talk.text = u.text; };
+          u.onboundary = e => { Talk.t0 = performance.now(); Talk.from = e.charIndex || 0; };
+          u.onend = u.onerror = () => { Talk.on = false; voiceBusy = Math.min(voiceBusy, performance.now()); };
           speechSynthesis.speak(u);
-        } catch (e) { /* speech not available in this view */ }
+        } catch (e) { voiceBusy = 0; /* speech not available in this view */ }
       }, len * 1000 + 50);
-    }
   }
+
+  /* ---------- memes ----------
+     audio/memes.json holds the lines, the moment each one fits, the face prop and the film it is from. */
+  const MEME = {}, MEME_VOICE = 'chulbuli', MEME_ODDS = { off: 0, some: .3, lots: .65 };
+  let memeSlots = {}; const memePools = {};
+  const SLOT_NAMES = { start: 'starting', accel: 'hard launch', brake: 'hard brake', turn: 'sharp turn', surprised: 'pothole', relieved: 'after a scare', dizzy: 'dizzy', curious: 'gentle turn', sleepy: 'parked', vibe: 'music', horn: 'horn heard', smooth: 'smooth driving', boop: 'tapped', break: 'break time' };
+  const memeText = m => lang() === 'hd' ? m.hd : m.hi;
+  function memeLine(slot, force) {
+    if (!force && Math.random() >= MEME_ODDS[$('#memeSel').value]) return null;
+    const list = memeSlots[slot]; if (!list) return null;
+    const key = slot + lang(), pool = memePools[key] || (memePools[key] = list.map(memeText));
+    /* with sound on, a meme nobody can say is not worth the turn */
+    const can = !S.sound || !isClipVoice($('#voiceSel').value) || pool.some(t => clipFor(t));
+    return can ? pickLine(pool) : null;
+  }
+  const lineFor = (slot, pool) => memeLine(slot) || pickLine(pool);
+  function memeNote() {
+    const v = $('#voiceSel'), man = voiceMan && voiceMan.lines[v.value], first = memeSlots.brake && memeSlots.brake[0].hd;
+    const missing = isClipVoice(v.value) && first && !(man && man[first]);
+    const name = v.selectedIndex >= 0 ? v.options[v.selectedIndex].textContent.replace(/^Voice: | \(.*$/g, '') : 'This voice';
+    $('#memeMsg').textContent = (missing ? ($('#borrowChk').checked ? name + ' has not recorded the memes, so Chulbuli says them. ' : name + ' has not recorded the memes yet, so you will not hear any. Pick the voice Chulbuli, or tick the box above. ') : '') + 'Memes take the place of his normal lines at the right moment. They do not make him talk more.';
+    if (missing && $('#borrowChk').checked) loadVoice(MEME_VOICE, true);
+  }
+  const memesReady = (async () => {
+    try {
+      const r = await fetch('audio/memes.json', { cache: 'no-cache' }); if (!r.ok) return;
+      memeSlots = (await r.json()).slots;
+      for (const [slot, list] of Object.entries(memeSlots)) {
+        for (const m of list) { MEME[m.hd] = MEME[m.hi] = m; SPEAK[m.hi] = m.hd; }
+        const o = document.createElement('option'); o.value = slot; o.textContent = 'Moment: ' + (SLOT_NAMES[slot] || slot); $('#memeSlot').append(o);
+      }
+    } catch (e) { /* no memes on this site */ }
+  })();
+  const SLOT_MOOD = { accel: 'scared', brake: 'scared', turn: 'angry', surprised: 'surprised', relieved: 'relieved', dizzy: 'dizzy', curious: 'curious', horn: 'angry', smooth: 'happy', boop: 'happy', break: 'happy' };
+  $('#memeBtn').addEventListener('click', () => {
+    if (!S.sound) $('#soundBtn').click();
+    const slot = $('#memeSlot').value, t = memeSlots[slot] && memeText(memeSlots[slot][0]); if (!t) return;
+    const pool = memeSlots[slot].map(memeText), line = pool[(memePrev = (memePrev + 1)) % pool.length];
+    stopVoice(); const now = performance.now();
+    if (SLOT_MOOD[slot]) { S.mood = SLOT_MOOD[slot]; S.after = null; }
+    say(line, 'idle', null, 2); S.until = Math.max(now + 2500, voiceBusy + 300); S.cool = S.until;
+    log('Meme (' + MEME[line].src + '): ' + line);
+    if (!(voiceBusy > now) && isClipVoice($('#voiceSel').value)) log('No recording ready for that line in this voice. If you just switched voices, wait a few seconds and press again.');
+  });
+  let memePrev = -1;
+  $('#borrowChk').addEventListener('change', memeNote);
 
   /* clips: audio/clips.json on the site, or files picked by the user */
   function clipSummary() {
@@ -464,19 +655,20 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       }
       clipSummary();
     } catch (e) { /* no clips on this site, synth sounds are used */ }
-    loadVoice($('#voiceSel').value);
+    loadVoice($('#voiceSel').value); memeNote();
   }
   /* decode one voice's clips, once, when it is first needed */
   const voiceLoading = {};
-  async function loadVoice(id) {
-    if (!actx || !isClipVoice(id) || voiceLoading[id]) return;
-    voiceLoading[id] = true; voiceBufs[id] = voiceBufs[id] || {};
+  async function loadVoice(id, memesOnly) {
+    if (!actx || !isClipVoice(id) || voiceLoading[id] === true || (memesOnly && voiceLoading[id])) return;
+    voiceLoading[id] = memesOnly ? 'memes' : true; voiceBufs[id] = voiceBufs[id] || {};
     try {
       let map;
       if (id === 'classic') { const r = await fetch('audio/lines.json', { cache: 'no-cache' }); if (!r.ok) return; map = await r.json(); }
       else map = voiceMan && voiceMan.lines[id];
       if (!map) { voiceLoading[id] = false; return; }
       await Promise.all(Object.entries(map).map(async ([text, f]) => {
+        if (voiceBufs[id][text] || (memesOnly && !MEME[text])) return;
         try {
           const a = await fetch('audio/' + f); if (!a.ok) return;
           const buf = await a.arrayBuffer();
@@ -498,11 +690,13 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       }
       let saved; try { saved = JSON.parse(localStorage.getItem('dashBuddy') || '{}')['#voiceSel']; } catch (e) {}
       const sel = $('#voiceSel');
-      sel.value = saved && [...sel.options].some(o => o.value === saved) ? saved : voiceMan.voices[0].id;
+      const has = v => [...sel.options].some(o => o.value === v);
+      sel.value = has(saved) ? saved : has('saanvik') ? 'saanvik' : voiceMan.voices[0].id;
       if (actx) loadVoice(sel.value);
+      await memesReady; memeNote();
     } catch (e) { /* no recorded voices on this site */ }
   })();
-  $('#voiceSel').addEventListener('change', () => loadVoice($('#voiceSel').value));
+  $('#voiceSel').addEventListener('change', () => { loadVoice($('#voiceSel').value); memeNote(); });
   $('#clipFiles').addEventListener('change', async e => {
     if (!initAudio()) return;
     const skipped = [];
@@ -519,7 +713,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     if (!S.sound) $('#soundBtn').click();
     initAudio(); fxSetup();
     const L = Lx(), seq = [['startup', pickLine(L.start), 'idle'], ['accel', pickLine(L.lines.accel), 'scared'], ['brake', pickLine(L.lines.brake), 'scared'], ['turn', pickLine(L.lines.turn), 'angry'], ['vibe', pickLine(L.vlines), 'idle']];
-    seq.forEach(([k, txt, md], i) => setTimeout(() => { voiceBusy = 0; say(txt, md, k); }, i * 3600));
+    seq.forEach(([k, txt, md], i) => setTimeout(() => { stopVoice(); say(txt, md, k, 2); }, i * 4200));
   });
 
   /* demo hip-hop loop: 90 BPM, 16 steps */
@@ -596,7 +790,7 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     S.sound = !S.sound;
     $('#soundBtn').setAttribute('aria-pressed', String(S.sound));
     $('#soundBtn').textContent = 'Sound: ' + (S.sound ? 'on' : 'off');
-    if (S.sound) { initAudio(); fxSetup(); loadSiteClips(); say(pickLine(Lx().start), 'idle', 'startup'); } else { try { speechSynthesis.cancel(); } catch (e) {} }
+    if (S.sound) { initAudio(); fxSetup(); loadSiteClips(); say(pickLine(Lx().start), 'idle', 'startup'); } else if (actx) stopVoice();
   });
 
   /* ---------- music analysis ---------- */
@@ -684,17 +878,51 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     } else S.after = { mood: 'relieved', until: S.until + 1600 };
     let LL = Lx().lines;
     if ($('#swearChk').checked) LL = SWEAR[lang()];
-    const pool = kind === 'angry' ? LL.turn : (S.ax > 0 ? LL.accel : LL.brake);
-    const text = pickLine(pool);
-    say(text, kind, kind === 'angry' ? 'turn' : (S.ax > 0 ? 'accel' : 'brake'));
+    const slot = kind === 'angry' ? 'turn' : (S.ax > 0 ? 'accel' : 'brake');
+    TRIP[slot]++; TRIP.streak = 0; TRIP.praised = 0; rec.event(slot);
+    /* already shouting about the last one: the face reacts, the words wait */
+    const busy = S.sound && now < voiceBusy && Voice.pri >= 2;
+    const text = busy ? null : lineFor(slot, LL[slot]);
+    if (text) { say(text, kind, slot, 2); lastChat = now; }
+    holdForVoice();
     const what = kind === 'angry' ? 'Sharp turn' : (S.ax > 0 ? 'Hard acceleration' : 'Hard braking');
-    log(what + ' at ' + Math.max(Math.abs(S.ax), Math.abs(S.ay)).toFixed(2) + ' g. Said: ' + text);
+    log(what + ' at ' + Math.max(Math.abs(S.ax), Math.abs(S.ay)).toFixed(2) + ' g.' + (text ? ' Said: ' + text : ''));
   }
+  /* the face keeps its mood until the line it is saying has ended */
+  function holdForVoice() {
+    if (voiceBusy + 150 <= S.until) return;
+    if (S.after) S.after.until += voiceBusy + 150 - S.until;
+    S.until = voiceBusy + 150;
+  }
+  const armed = { turn: true, hard: true }; /* one long bend is one turn: the force must drop before he reacts again */
+  const SMOOTH_EVERY = 300, BREAK_AFTER = 7200, BREAK_AGAIN = 3600; /* seconds */
+  function stepTrip(now, vjolt, mag) {
+    const dt = STEP / 1000;
+    TRIP.vib += (Math.abs(vjolt) + mag * .5 - TRIP.vib) * .02;
+    const live = phone.on || replay.on || S.scen || S.drag;
+    TRIP.isMoving = !!live && TRIP.vib > .012; /* a parked phone reads about 0.005 */
+    if (!TRIP.isMoving) { TRIP.stopped += dt; if (TRIP.stopped > 600) { TRIP.sinceBreak = 0; TRIP.breaks = 0; } return; } /* 10 minutes parked counts as a break */
+    TRIP.stopped = 0; TRIP.moving += dt; TRIP.streak += dt; TRIP.sinceBreak += dt; TRIP.best = Math.max(TRIP.best, TRIP.streak); TRIP.peak = Math.max(TRIP.peak, Math.hypot(S.ax, S.ay));
+    if (now < S.until || now < voiceBusy) return;
+    if (TRIP.sinceBreak > BREAK_AFTER + TRIP.breaks * BREAK_AGAIN) { TRIP.breaks++; cheer('break', now); log('Two hours or more without a stop. Time for chai.'); }
+    else if (TRIP.streak > SMOOTH_EVERY * (TRIP.praised + 1) && chatOK(now)) { TRIP.praised++; cheer('smooth', now); log(Math.round(TRIP.streak / 60) + ' smooth minutes in a row.'); }
+  }
+  /* a happy moment: the face always shows it, the words only if there is a line for it */
+  function cheer(slot, now, pri) {
+    S.mood = 'happy'; S.until = now + 2600; S.after = null; lastActive = now;
+    S.gag = { k: 'hearts', t0: now, until: now + 2600 };
+    const t = $('#memeSel').value === 'off' ? null : memeLine(slot, true);
+    if (t && say(t, 'idle', null, pri)) lastChat = now;
+    holdForVoice(); prevMood = 'happy';
+  }
+  const smoothScore = () => { const n = TRIP.brake + TRIP.accel + TRIP.turn; return Math.round(100 * Math.exp(-.12 * n / Math.max(1, TRIP.moving / 600))); };
   function think(now) {
     const lon = Math.abs(S.ax), lat = Math.abs(S.ay);
+    if (lat < cfg.turn * .7) armed.turn = true;
+    if (lon < cfg.hard * .7) armed.hard = true;
     if (now > S.cool) {
-      if (lat > cfg.turn && lat > lon * .8) react('angry', now);
-      else if (lon > cfg.hard) react('scared', now);
+      if (lat > cfg.turn && lat > lon * .8) { if (armed.turn) { armed.turn = false; react('angry', now); } }
+      else if (lon > cfg.hard && armed.hard) { armed.hard = false; react('scared', now); }
     }
     /* bump / pothole: only a quick up-and-down jolt counts. The slow part of the vertical signal (tilt of the
        mount mixing in steady acceleration or braking) is removed first, and bumps have their own cooldown. */
@@ -702,11 +930,12 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     const vjolt = S.vz - vzBase;
     if (Math.abs(vjolt) > cfg.bump && now > bumpCool && now > S.until && lon < cfg.hard) {
       bumpCool = now + 4000;
-      S.mood = 'surprised'; S.until = now + 1000; S.after = null; lastActive = now;
+      S.mood = 'surprised'; S.until = now + 1000; S.after = null; lastActive = now; TRIP.bump++; rec.event('bump');
       log('Bump! ' + Math.abs(vjolt).toFixed(2) + ' g jolt.');
     }
     const mag = Math.hypot(S.ax, S.ay);
-    if (mag > cfg.calm || M.active) lastActive = now;
+    stepTrip(now, vjolt, mag);
+    if (mag > cfg.calm || M.active || TRIP.isMoving) lastActive = now; /* he naps when parked, never on the move */
     if (now > S.until) {
       if (S.after && now < S.after.until && mag < cfg.calm) S.mood = S.after.mood;
       else if (mag > cfg.calm) S.mood = lat > lon ? 'curious' : 'unease';
@@ -715,15 +944,18 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       else if (now - lastActive > 40000) S.mood = 'sleepy';
       else S.mood = 'idle';
     }
-    if (S.mood !== prevMood) moodLine = S.mood === 'vibe' ? pickLine(Lx().vlines) : pickLine(Lx().blines[S.mood]);
+    if (S.mood !== prevMood) moodLine = lineFor(S.mood, S.mood === 'vibe' ? Lx().vlines : Lx().blines[S.mood]);
     if (S.mood === 'vibe' && prevMood !== 'vibe' && now - lastVibeLog > 8000) { log('Bass groove detected. Eyes vibing.'); lastVibeLog = now; if (S.sound && actx && chatOK(now)) { lastVibeTalk = now; lastChat = now; say(moodLine, 'idle', 'vibe'); } }
     /* expressions talk too, in the same voice, but not on every flicker */
     else if (S.mood !== prevMood && TALKY[S.mood] && moodLine && S.sound && actx && now > voiceBusy && now - lastMoodTalk > TALKY[S.mood] && chatOK(now)) {
       lastMoodTalk = now; lastChat = now; say(moodLine, 'idle');
+      if (now < S.until) holdForVoice(); else if (S.after && S.mood === S.after.mood) S.after.until = Math.max(S.after.until, voiceBusy + 150);
     }
     if (M.hornNew) {
       M.hornNew = false;
-      if ($('#sassChk').checked && now > voiceBusy && now - lastChat > CHAT_GAP) {
+      const hm = now > voiceBusy && now - lastChat > CHAT_GAP ? memeLine('horn') : null;
+      if (hm) { lastChat = now; S.mood = 'angry'; S.after = null; S.until = now + 1200; say(hm, 'idle'); holdForVoice(); log('Horn heard. Said: ' + hm); }
+      else if ($('#sassChk').checked && now > voiceBusy && now - lastChat > CHAT_GAP) {
         const hp = SASS[lang()].filter(t => CTX[0].re.test(t) || CTX[0].re.test(SPEAK[t] || ''));
         const t = pickLine(hp); if (t) { lastSass = now; lastChat = now; say(t, 'idle'); log('Sassy: ' + t); }
       }
@@ -736,8 +968,11 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     if (now > bubbleUntil) {
       /* talk over the music now and then, with a new line */
       if (S.mood === 'vibe' && S.sound && actx && now - lastVibeTalk > cfg.gap * 1000 && chatOK(now) && now > voiceBusy) {
-        lastVibeTalk = now; lastChat = now; moodLine = pickLine(Lx().vlines); say(moodLine, 'idle');
-      } else if (moodLine && $('#bubble').textContent !== moodLine) $('#bubble').textContent = moodLine;
+        lastVibeTalk = now; lastChat = now; moodLine = lineFor('vibe', Lx().vlines); say(moodLine, 'idle');
+      } else { /* with sound on, the caption shows only what he really says */
+        const show = S.sound ? '...' : moodLine;
+        if (show && $('#bubble').textContent !== show) $('#bubble').textContent = show;
+      }
     }
     prevMood = S.mood;
   }
@@ -753,23 +988,32 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   }
-  /* by: brow height, bt: brow tilt (+ inner ends down = cross, - = worried), ba: brow arch, bs: one brow higher (curious) */
+  /* ---------- the face ----------
+     Big round eyes set low and wide, large pupils with two highlights, a small mouth close under them.
+     h: eye openness (1 = fully round), lid: angry upper lid, sq: cheek pushing the lower lid up (a real smile),
+     pupil: pupil size, up: closed happy eye (^), nap: closed resting eye (u), curve: resting mouth (+ smile),
+     o: small round mouth of surprise, wob: wavy scared mouth, blush: cheeks,
+     by/bt/ba/bs: brow height, tilt (+ inner ends down = cross, - = worried), arch, one brow higher */
   const T = {
-    idle:      { h: .5,  slant: 0,  pupil: .45, curve: .3,   open: 0,  arc: 0, shake: 0,   spiral: 0, by: 0,    bt: 0,   ba: .3, bs: 0,   col: [95, 242, 255] },
-    happy:     { h: .5,  slant: 0,  pupil: .4,  curve: .9,   open: 0,  arc: .9, shake: 0,  spiral: 0, by: .45,  bt: -.1, ba: .6, bs: 0,   col: [120, 255, 170] },
-    curious:   { h: .62, slant: 0,  pupil: .55, curve: .05,  open: 0,  arc: 0, shake: 0,   spiral: 0, by: .1,   bt: 0,   ba: .3, bs: 1,   col: [95, 242, 255] },
-    unease:    { h: .66, slant: 0,  pupil: .3,  curve: -.25, open: 0,  arc: 0, shake: .18, spiral: 0, by: .35,  bt: -.5, ba: 0,  bs: 0,   col: [255, 214, 102] },
-    surprised: { h: 1.1, slant: 0,  pupil: .12, curve: 0,    open: .7, arc: 0, shake: .1,  spiral: 0, by: .8,   bt: 0,   ba: .8, bs: 0,   col: [200, 255, 255] },
-    scared:    { h: 1,   slant: 0,  pupil: .16, curve: 0,    open: 1,  arc: 0, shake: 1,   spiral: 0, by: 1,    bt: -.7, ba: .3, bs: 0,   col: [255, 255, 255] },
-    relieved:  { h: .42, slant: 0,  pupil: .4,  curve: .45,  open: 0,  arc: 0, shake: 0,   spiral: 0, by: .25,  bt: -.6, ba: .2, bs: 0,   col: [95, 242, 255] },
-    angry:     { h: .4,  slant: .6, pupil: .5,  curve: -.85, open: .1, arc: 0, shake: .35, spiral: 0, by: -.5,  bt: 1.1, ba: 0,  bs: 0,   col: [255, 80, 60] },
-    dizzy:     { h: .9,  slant: 0,  pupil: .3,  curve: -.3,  open: .3, arc: 0, shake: 0,   spiral: 1, by: .5,   bt: -.3, ba: .2, bs: -.6, col: [200, 255, 70] },
-    sleepy:    { h: .1,  slant: 0,  pupil: .5,  curve: 0,    open: 0,  arc: 0, shake: 0,   spiral: 0, by: -.35, bt: -.2, ba: 0,  bs: 0,   col: [60, 150, 170] },
-    vibe:      { h: .55, slant: 0,  pupil: .4,  curve: 1,    open: .25, arc: 1, shake: 0,  spiral: 0, by: .5,   bt: 0,   ba: .5, bs: 0,   col: [80, 255, 140] }
+    idle:      { h: 1,    lid: 0,   sq: 0,   pupil: 1,    up: 0, nap: 0,  curve: .5,  o: 0,  wob: 0, blush: 0, shake: 0,   spiral: 0, by: 0,   bt: -.15, ba: .8, bs: 0,   col: [95, 242, 255] },
+    happy:     { h: 1,    lid: 0,   sq: .2,  pupil: 1.1,  up: 1, nap: 0,  curve: 1,   o: 0,  wob: 0, blush: 1,   shake: 0,   spiral: 0, by: .5,  bt: -.1, ba: .7, bs: 0,   col: [120, 255, 170] },
+    curious:   { h: 1.06, lid: 0,   sq: 0,   pupil: 1.12, up: 0, nap: 0,  curve: .3,  o: 0,  wob: 0, blush: 0, shake: 0,   spiral: 0, by: .2,  bt: 0,   ba: .5, bs: 1,   col: [95, 242, 255] },
+    unease:    { h: 1.04, lid: 0,   sq: 0,   pupil: .72,  up: 0, nap: 0,  curve: -.3, o: 0,  wob: .5, blush: 0,  shake: .15, spiral: 0, by: .4,  bt: -.7, ba: .1, bs: 0,   col: [255, 214, 102] },
+    surprised: { h: 1.1,  lid: 0,   sq: 0,   pupil: .8,  up: 0, nap: 0,  curve: 0,   o: 1,  wob: 0, blush: 0,   shake: .1,  spiral: 0, by: 1,   bt: 0,   ba: .9, bs: 0,   col: [160, 250, 255] },
+    scared:    { h: 1.1,  lid: 0,   sq: 0,   pupil: .66,  up: 0, nap: 0,  curve: -.2, o: 0,  wob: 1, blush: 0,   shake: 1,   spiral: 0, by: 1,   bt: -.9, ba: .3, bs: 0,   col: [225, 252, 255] },
+    relieved:  { h: 1,    lid: 0,   sq: 0,   pupil: 1,    up: 0, nap: 1,  curve: .7,  o: 0,  wob: 0, blush: .6,  shake: 0,   spiral: 0, by: .2,  bt: -.6, ba: .4, bs: 0,   col: [95, 242, 255] },
+    angry:     { h: .86,  lid: .55, sq: .12, pupil: .85,  up: 0, nap: 0,  curve: -.8, o: 0,  wob: 0, blush: 0,   shake: .3,  spiral: 0, by: -.4, bt: 1.1, ba: 0,  bs: 0,   col: [255, 150, 40] },
+    dizzy:     { h: 1,    lid: 0,   sq: 0,   pupil: 1,    up: 0, nap: 0,  curve: -.2, o: 0,  wob: .8, blush: 0,  shake: 0,   spiral: 1, by: .4,  bt: -.4, ba: .2, bs: -.6, col: [200, 255, 70] },
+    sleepy:    { h: 1,    lid: 0,   sq: 0,   pupil: .9,   up: 0, nap: 1,  curve: .2,  o: 0,  wob: 0, blush: 0,  shake: 0,   spiral: 0, by: -.2, bt: -.3, ba: .2, bs: 0,   col: [70, 175, 195] },
+    vibe:      { h: 1,    lid: 0,   sq: .1,  pupil: 1.05, up: 1, nap: 0,  curve: 1,   o: 0,  wob: 0, blush: .7,  shake: 0,   spiral: 0, by: .5,  bt: 0,   ba: .5, bs: 0,   col: [80, 255, 140] }
   };
+  const PKEYS = Object.keys(T.idle).filter(k => k !== 'col');
+  const DARK = '#070b12', EYE_L = .285, EYE_R = .715, EYE_Y = .475, MOUTH_Y = .82;
+  const P = JSON.parse(JSON.stringify(T.idle));
+  const rgb = (c, m = 0) => 'rgb(' + c.map(v => Math.round(v + (255 - v) * m)).join(',') + ')';
   /* one eyebrow: centre x, the eye's top y, eye width, +1 left eye / -1 right eye */
   function brow(g, cx, top, ew, H, dir, by, bt, ba) {
-    const y = Math.max(H * .065, top - H * .075 - by * H * .06), half = ew * .48, tilt = bt * H * .055;
+    const y = Math.max(H * .05, top - H * .055 - by * H * .045), half = ew * .3, tilt = bt * H * .05;
     const inner = cx + dir * half, outer = cx - dir * half;
     g.beginPath(); g.moveTo(outer, y - tilt * .3);
     g.quadraticCurveTo(cx, y - ba * H * .05 - tilt * .1, inner, y + tilt);
@@ -780,88 +1024,186 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     for (let a = 0; a < Math.PI * 6; a += .2) { const rad = r * a / (Math.PI * 6), x = cx + Math.cos(a + rot) * rad, y = cy + Math.sin(a + rot) * rad; a ? g.lineTo(x, y) : g.moveTo(x, y); }
     g.stroke();
   }
-  const P = JSON.parse(JSON.stringify(T.idle));
-  let blinkAt = 1500, blinkT = -999;
+  function heart(g, cx, cy, r) {
+    g.beginPath(); g.moveTo(cx, cy + r * .9);
+    g.bezierCurveTo(cx - r * 1.5, cy - r * .1, cx - r * .8, cy - r * 1.1, cx, cy - r * .35);
+    g.bezierCurveTo(cx + r * .8, cy - r * 1.1, cx + r * 1.5, cy - r * .1, cx, cy + r * .9); g.closePath();
+  }
+  /* an open eye. o: { w, h, px, py (pupil offset -1..1), pupil, lid, sq, dir, shape } */
+  function openEye(g, cx, cy, c3, o) {
+    const w = o.w, h = Math.max(o.h, w * .05), glow = g.shadowBlur;
+    const gr = g.createRadialGradient(cx, cy + h * .2, w * .1, cx, cy, Math.max(w, h) * .62);
+    gr.addColorStop(0, rgb(c3, .45)); gr.addColorStop(1, rgb(c3));
+    g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy, w / 2, h / 2, 0, 0, 7); g.fill();
+    g.shadowBlur = 0; g.save(); g.beginPath(); g.ellipse(cx, cy, w / 2 + 1, h / 2 + 1, 0, 0, 7); g.clip();
+    const r = w * .34 * o.pupil, px = cx + clamp(o.px, -1, 1) * (w / 2 - r * .8) * .8, py = cy + clamp(o.py, -1, 1) * h * .2;
+    g.fillStyle = DARK;
+    if (o.shape === 'stars') { star(g, px, py, r * 1.15, 0); g.fill(); }
+    else if (o.shape === 'hearts') { heart(g, px, py, r * 1.05); g.fill(); }
+    else {
+      g.beginPath(); g.ellipse(px, py, r, r * 1.12, 0, 0, 7); g.fill();
+      g.strokeStyle = rgb(c3); g.globalAlpha *= .55; g.lineWidth = r * .13; g.beginPath(); g.arc(px, py + r * .1, r * .72, .35, Math.PI - .35); g.stroke(); g.globalAlpha /= .55;
+    }
+    g.fillStyle = '#fff';
+    g.beginPath(); g.arc(px - r * .34, py - r * .42, r * .3, 0, 7); g.fill();
+    g.beginPath(); g.arc(px + r * .4, py + r * .36, r * .14, 0, 7); g.fill();
+    g.fillStyle = DARK;
+    if (o.lid > .02) { /* angry lid, lower toward the nose */
+      const t = cy - h / 2, i = cx + o.dir * w * .55, u = cx - o.dir * w * .55;
+      g.beginPath(); g.moveTo(u, t - 9); g.lineTo(i, t - 9); g.lineTo(i, t + o.lid * h * .75); g.lineTo(u, t + o.lid * h * .08); g.closePath(); g.fill();
+    }
+    if (o.half > .02) g.fillRect(cx - w, cy - h / 2 - 9, w * 2, o.half * h + 9); /* unimpressed lid */
+    if (o.sq > .02) { g.beginPath(); g.ellipse(cx, cy + h / 2 + w * .55 - o.sq * h, w * .75, w * .55, 0, 0, 7); g.fill(); }
+    g.restore(); g.shadowBlur = glow;
+  }
+  function closedEye(g, cx, cy, w, up) { /* up = ^ happy, otherwise u asleep */
+    g.lineWidth = w * .18; g.lineCap = 'round'; g.beginPath();
+    if (up) g.arc(cx, cy + w * .24, w * .38, Math.PI * 1.1, Math.PI * 1.9); else g.arc(cx, cy - w * .12, w * .36, Math.PI * .12, Math.PI * .88);
+    g.stroke();
+  }
+  /* One mouth for every mood. It opens only for sound that is really playing (see lip sync above).
+     The two silent exceptions are the little "o" of a bump and a yawn. */
+  function drawMouth(g, W, H, now, m, c3) {
+    const mx = W / 2, my = H * MOUTH_Y, talk = clamp(lip.open * 1.15, 0, 1), quiet = 1 - clamp(talk * 6, 0, 1);
+    const o = Math.max(talk, m.o * quiet * .5, m.yawn * quiet * .8), rnd = Math.max(lip.round, m.o * quiet, m.yawn * quiet);
+    const hw = W * (.054 + .022 * m.curve * (m.curve > 0 ? 1 : 0) + .028 * lip.wide + .012 * talk) * (1 - .42 * rnd);
+    const c = m.curve * H * .075 * (1 - rnd * .8), gap = o * H * .19 + lip.teeth * H * .025;
+    g.lineWidth = W * .0125; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = rgb(c3);
+    if (gap < H * .012) {
+      g.beginPath();
+      if (m.wob * quiet > .1) { for (let i = 0; i <= 24; i++) { const x = mx - hw * 1.2 + hw * 2.4 * i / 24, y = my + Math.sin(i / 24 * Math.PI * 5 + now / 90) * H * .014 * m.wob - Math.sin(i / 24 * Math.PI) * c * -.6; i ? g.lineTo(x, y) : g.moveTo(x, y); } }
+      else { g.moveTo(mx - hw, my - c * .35); g.quadraticCurveTo(mx, my + c * 1.3, mx + hw, my - c * .35); }
+      g.stroke(); return;
+    }
+    const y0 = my - gap * .35, path = () => {
+      const k = .55 + .25 * rnd; /* corners: sharp for a grin, round for "oo" */
+      g.beginPath(); g.moveTo(mx - hw, y0 - c * .35 + gap * rnd * .4);
+      g.bezierCurveTo(mx - hw * k, y0 + c * .5 - gap * rnd * .45, mx + hw * k, y0 + c * .5 - gap * rnd * .45, mx + hw, y0 - c * .35 + gap * rnd * .4);
+      g.bezierCurveTo(mx + hw * (.75 + .3 * rnd), y0 + gap * 1.3 + c * .7, mx - hw * (.75 + .3 * rnd), y0 + gap * 1.3 + c * .7, mx - hw, y0 - c * .35 + gap * rnd * .4); g.closePath();
+    };
+    const sb = g.shadowBlur; path(); g.fillStyle = '#03060a'; g.fill();
+    g.save(); path(); g.clip(); g.shadowBlur = 0;
+    if (o > .3 && rnd < .8) { g.fillStyle = 'rgb(255,176,60)'; g.globalAlpha = .85; g.beginPath(); g.ellipse(mx, y0 + gap * .98 + c * .5, hw * .62, gap * .4, 0, 0, 7); g.fill(); g.globalAlpha = 1; } /* tongue */
+    if (lip.teeth > .25 || lip.wide > .45) { g.fillStyle = 'rgba(240,252,255,.92)'; g.fillRect(mx - hw, y0 - gap, hw * 2, gap * 1.2 + Math.max(c * .3, 0)); }
+    g.restore(); g.shadowBlur = sb; path(); g.stroke();
+  }
+  /* props that go with a meme or a cuddle */
+  function drawProps(g, W, H, now, c3, L, R, cy, ew) {
+    const G = S.gag; if (!G) return;
+    const age = now - G.t0, inn = clamp(age / 260, 0, 1), out = clamp((G.until - now) / 260, 0, 1), a = Math.min(inn, out);
+    if (out <= 0) { S.gag = null; return; }
+    g.save(); g.shadowBlur = 0; g.globalAlpha = a;
+    if (G.k === 'shades') { /* drop in from above and land with a small bounce */
+      const e = clamp(age / 420, 0, 1), y = cy - (1 - e) * (1 - e) * H * .7 + Math.sin(e * Math.PI) * H * .02 * e, w = ew * 1.32, hh = ew * .82; g.globalAlpha = out;
+      g.strokeStyle = rgb(c3); g.lineWidth = W * .011; g.lineJoin = 'round';
+      for (const cx of [L, R]) {
+        g.fillStyle = '#05080d'; g.beginPath(); g.moveTo(cx - w / 2, y - hh / 2); g.lineTo(cx + w / 2, y - hh / 2); g.quadraticCurveTo(cx + w / 2, y + hh / 2, cx, y + hh / 2); g.quadraticCurveTo(cx - w / 2, y + hh / 2, cx - w / 2, y - hh / 2); g.closePath(); g.fill(); g.stroke();
+        g.save(); g.clip(); g.fillStyle = rgb(c3); g.globalAlpha = .3 * out; const x = cx - w + ((age / 900) % 1.6) * w * 1.4;
+        g.beginPath(); g.moveTo(x, y - hh); g.lineTo(x + w * .16, y - hh); g.lineTo(x - w * .2, y + hh); g.lineTo(x - w * .36, y + hh); g.fill(); g.restore();
+      }
+      g.beginPath(); g.moveTo(L + w / 2, y - hh * .4); g.lineTo(R - w / 2, y - hh * .4); g.stroke();
+    } else if (G.k === 'tears') {
+      g.fillStyle = 'rgb(120,225,255)';
+      [L, R].forEach((cx, i) => { for (let k = 0; k < 3; k++) { const p = (age / 900 + k / 3 + i * .15) % 1, x = cx + (i ? 1 : -1) * ew * (.32 + .1 * p), y = cy + ew * .45 + p * H * .34, r = W * .013 * (1 - p * .3); g.globalAlpha = a * (1 - p * .7); g.beginPath(); g.arc(x, y, r, 0, Math.PI); g.lineTo(x, y - r * 2.4); g.closePath(); g.fill(); } });
+    } else if (G.k === 'sweat') {
+      const p = (age / 1300) % 1, x = R + ew * .72, y = cy - ew * .75 + p * H * .24, r = W * .02; g.fillStyle = 'rgb(120,225,255)'; g.globalAlpha = a * (1 - p * p);
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI); g.lineTo(x, y - r * 2.6); g.closePath(); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x - r * .3, y + r * .1, r * .25, 0, 7); g.fill();
+    } else if (G.k === 'steam') {
+      g.strokeStyle = 'rgba(225,245,250,.9)'; g.lineWidth = W * .009; g.lineCap = 'round';
+      [-1, 1].forEach(d => { for (let k = 0; k < 2; k++) { const p = (age / 800 + k / 2) % 1, x = W / 2 + d * W * (.45 + .05 * p), y = H * (.3 - .17 * p); g.globalAlpha = a * Math.sin(p * Math.PI); g.beginPath(); g.arc(x, y, W * (.012 + .016 * p), 0, 7); g.stroke(); } });
+    } else if (G.k === 'stars' || G.k === 'hearts') {
+      g.fillStyle = G.k === 'stars' ? 'rgb(255,200,80)' : 'rgb(170,255,90)';
+      for (let k = 0; k < 6; k++) { const p = (age / 1900 + k / 6) % 1, x = W * (k % 2 ? .93 + .04 * Math.sin(p * 6 + k) : .07 - .04 * Math.sin(p * 6 + k)), y = H * (.88 - .8 * p), r = W * (.013 + .004 * (k % 3)); g.globalAlpha = a * Math.sin(p * Math.PI); G.k === 'stars' ? star(g, x, y, r * 1.2, p * 3) : heart(g, x, y, r); g.fill(); }
+    }
+    g.restore();
+  }
+  /* small signs of life: blinks (sometimes two), quick glances that hold for a second or two, breathing */
+  let blinkAt = 1500, blinkT = -999, squash = 0, yawnT = -1e9, lookAt = 2000; const look = { x: 0, y: 0, tx: 0, ty: 0 };
   /* head momentum: a spring that throws the whole face to the outside of a turn (and down on braking), overshoots a little, then settles */
   const head = { x: 0, vx: 0, y: 0, vy: 0, r: 0, vr: 0 };
   function spring(o, k, tgt) { o['v' + k] += (tgt - o[k]) * .07; o['v' + k] *= .86; o[k] += o['v' + k]; }
-  function drawFace(now) {
-    const c = faceC; fit(c); const g = c.getContext('2d'); const W0 = c.width, H0 = c.height;
-    /* draw in a 16:10 box centred on whatever screen shape we get (full screen phones are wider) */
-    const W = Math.min(W0, H0 * 1.6) * .86, H = W / 1.6, /* 14% margin so brows, mouth and swings never clip */ OX = (W0 - W) / 2, OY = (H0 - H) / 2;
+  function stepFace(now) {
     const tg = T[S.mood];
     if (S.mood === 'vibe') tg.col = VPAL[Math.floor(M.n / 4) % VPAL.length];
-    for (const k of ['h', 'slant', 'pupil', 'curve', 'open', 'arc', 'shake', 'spiral', 'by', 'bt', 'ba', 'bs']) P[k] += (tg[k] - P[k]) * .16;
+    for (const k of PKEYS) P[k] += (tg[k] - P[k]) * .16;
     for (let i = 0; i < 3; i++) P.col[i] += (tg.col[i] - P.col[i]) * .16;
-    if (now > blinkAt) { blinkT = now; blinkAt = now + 2500 + Math.random() * 3000; }
-    const bt = clamp((now - blinkT) / 160, 0, 1);
-    let blink = bt < 1 ? 1 - Math.sin(bt * Math.PI) * .92 : 1;
-    if (S.mood === 'scared' || S.mood === 'surprised') blink = 1;
-    if (S.mood === 'sleepy') blink = .8 + .2 * Math.sin(now / 900);
-    const calm = S.mood === 'idle' || S.mood === 'happy' || S.mood === 'relieved' || S.mood === 'curious';
-    const bounce = (S.mood === 'vibe' || calm) ? M.pulse : 0;
-    let rock = 0;
-    if (S.mood === 'vibe' || S.mood === 'happy') rock = Math.sin(now / 1000 * Math.PI * 1.5) * .035;
-    if (S.mood === 'curious') rock = Math.sin(now / 600) * .03;
-    if (S.mood === 'dizzy') rock = Math.sin(now / 260) * .06;
-
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#070b12'; g.fillRect(0, 0, W0, H0);
-    g.translate(OX, OY);
+    if (now > blinkAt) { blinkT = now; blinkAt = now + (Math.random() < .2 ? 260 : 2200 + Math.random() * 3200); }
+    if (now > lookAt) { /* he looks at you while he talks, and around the car when quiet */
+      const home = isTalking() || Math.random() < .45; look.tx = home ? 0 : (Math.random() - .5) * 1.3; look.ty = home ? 0 : (Math.random() - .5) * .8;
+      lookAt = now + 900 + Math.random() * 2400; if (!home && Math.random() < .4) { blinkT = now; }
+    }
+    if (isTalking()) { look.tx *= .9; look.ty *= .9; }
+    look.x += (look.tx - look.x) * .22; look.y += (look.ty - look.y) * .22; squash *= .93;
+    if (S.mood === 'sleepy' && now - yawnT > 14000) yawnT = now;
     const lat = clamp(S.ay, -1, 1), lon = clamp(S.ax, -1, 1);
     spring(head, 'x', clamp(-lat * .55, -.18, .18)); spring(head, 'y', clamp(-lon * .25, -.07, .07)); spring(head, 'r', clamp(-lat * .3, -.2, .2));
-    g.translate(W / 2 + head.x * W, H / 2 + head.y * H); g.rotate(head.r); g.translate(-W / 2, -H / 2);
-    if (S.mood === 'vibe') { drawVibe(g, W, H, now); return; }
+  }
+  const nightNow = () => { const h = new Date().getHours(); return h >= 19 || h < 6; };
+  function drawFace(now) {
+    const c = faceC; fit(c); const g = c.getContext('2d'); const W0 = c.width, H0 = c.height, round = $('#roundChk').checked;
+    /* draw in a 16:10 box centred on whatever screen shape we get (full screen phones are wider) */
+    const D = Math.min(W0, H0), W = round ? D * 1.06 : Math.min(W0, H0 * 1.6) * .86, H = W / 1.6, OX = (W0 - W) / 2, OY = (H0 - H) / 2;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.shadowBlur = 0; g.fillStyle = round ? '#1a222d' : DARK; g.fillRect(0, 0, W0, H0);
     g.save();
-    g.translate(W / 2, H / 2); g.rotate(rock); g.translate(-W / 2, -H / 2);
+    if (round) { g.beginPath(); g.arc(W0 / 2, H0 / 2, D * .49, 0, 7); g.fillStyle = DARK; g.fill(); g.clip(); }
+    g.translate(OX + W / 2 + head.x * W, OY + H / 2 + head.y * H); g.rotate(head.r);
+    g.scale(1 + squash * .06, 1 - squash * .1); g.translate(-W / 2, -H / 2);
+    if (S.mood === 'vibe') drawVibe(g, W, H, now); else drawMood(g, W, H, now);
+    g.restore();
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.shadowBlur = 0;
+    if ($('#dimChk').checked && nightNow()) { g.fillStyle = 'rgba(0,0,0,.42)'; g.fillRect(0, 0, W0, H0); }
+    if (fsOn && $('#capChk').checked && now < bubbleUntil) {
+      const t = $('#bubble').textContent, px = Math.round(H0 * .042); g.font = '500 ' + px + 'px Inter,"Noto Sans Devanagari",system-ui,sans-serif'; g.textAlign = 'center';
+      g.fillStyle = 'rgba(215,235,240,.85)'; g.fillText(t, W0 / 2, H0 - px * .5, W0 * .94); g.textAlign = 'left';
+    }
+  }
+  function drawMood(g, W, H, now) {
+    const calm = S.mood === 'idle' || S.mood === 'happy' || S.mood === 'relieved' || S.mood === 'curious', bounce = calm ? M.pulse : 0;
+    const bt = clamp((now - blinkT) / 170, 0, 1); let blink = bt < 1 ? 1 - Math.sin(bt * Math.PI) * .95 : 1;
+    if (S.mood === 'scared' || S.mood === 'surprised') blink = 1;
+    let rock = 0;
+    if (S.mood === 'happy') rock = Math.sin(now / 1000 * Math.PI * 1.5) * .03;
+    if (S.mood === 'curious') rock = .05 + Math.sin(now / 700) * .02;
+    if (S.mood === 'dizzy') rock = Math.sin(now / 260) * .06;
+    const gag = S.gag ? S.gag.k : '', yawn = clamp(Math.sin(clamp((now - yawnT) / 1900, 0, 1) * Math.PI), 0, 1) * (S.mood === 'sleepy' ? 1 : 0);
+    g.save();
+    g.translate(W / 2, H / 2); g.rotate(rock); g.translate(-W / 2, -H / 2 + Math.sin(now / 1500) * H * .006 - lip.open * H * .01);
     g.translate((Math.random() - .5) * P.shake * W * .008, (Math.random() - .5) * P.shake * H * .012);
-    const col = 'rgb(' + P.col.map(Math.round).join(',') + ')';
-    const ew = W * .2, eh = H * .5 * P.h * blink * (1 + bounce * .22), cy = H * .4 - bounce * H * .04;
-    g.shadowColor = col; g.shadowBlur = W * .03; g.strokeStyle = col;
-    [[W * .3, 1], [W * .7, -1]].forEach(([cx, dir]) => {
-      g.fillStyle = col;
-      if (P.spiral > .01) {
-        g.globalAlpha = P.spiral; g.lineWidth = ew * .07; g.lineCap = 'round';
-        spiralEye(g, cx, cy, ew * .45, now / 180 * dir);
-        g.globalAlpha = 1;
+    const col = rgb(P.col), ew = W * .275, cy = H * EYE_Y - bounce * H * .03, L = W * EYE_L, R = W * EYE_R;
+    const lean = Math.abs(S.ay) > .06 ? clamp(S.ay * 1.6, -1, 1) : 0;
+    g.shadowColor = col; g.shadowBlur = W * .025;
+    const up = gag === 'shades' || gag === 'stars' || gag === 'side' ? 0 : P.up, hid = gag === 'shades' && now - S.gag.t0 > 330 && S.gag.until - now > 200, /* eyes are behind the glasses */
+      open = hid ? 0 : (1 - up) * (1 - P.nap) * (1 - P.spiral);
+    [[L, 1], [R, -1]].forEach(([cx, dir]) => {
+      g.strokeStyle = g.fillStyle = col;
+      if (P.spiral > .02 && !hid) { g.globalAlpha = P.spiral; g.lineWidth = ew * .075; g.lineCap = 'round'; spiralEye(g, cx, cy, ew * .5, now / 180 * dir); }
+      if (up > .02) { g.globalAlpha = up; closedEye(g, cx, cy, ew, true); }
+      if (P.nap > .02 && !hid) { g.globalAlpha = P.nap; closedEye(g, cx, cy, ew, false); }
+      if (open > .02) {
+        g.globalAlpha = open;
+        openEye(g, cx, cy, P.col, {
+          w: ew * (1 + (1 - blink) * .06), h: ew * 1.18 * P.h * blink * (1 + bounce * .1), dir, lid: P.lid, sq: P.sq, half: gag === 'side' ? .36 : 0,
+          pupil: P.pupil * (gag === 'tears' ? 1.2 : 1), px: gag === 'side' ? .95 : lean || look.x, py: gag === 'side' ? .1 : clamp(-S.ax, -.6, .6) + look.y, shape: gag === 'stars' ? gag : ''
+        });
       }
-      if (P.arc < .99 && P.spiral < .99) {
-        g.globalAlpha = (1 - P.arc) * (1 - P.spiral);
-        rr(g, cx - ew / 2, cy - eh / 2, ew, eh, Math.min(ew, eh) * .35); g.fill();
-        g.shadowBlur = 0; g.fillStyle = '#070b12';
-        const px = cx + clamp(S.ay, -RANGE, RANGE) * ew * .35, py = cy - clamp(S.ax, -RANGE, RANGE) * eh * .15;
-        g.beginPath(); g.arc(px, clamp(py, cy - eh * .2, cy + eh * .2), Math.min(ew * (.05 + .28 * P.pupil), eh * .38), 0, 7); g.fill();
-        if (P.slant > .02) {
-          const top = cy - eh / 2, inner = dir === 1 ? cx + ew / 2 : cx - ew / 2, outer = dir === 1 ? cx - ew / 2 : cx + ew / 2;
-          g.beginPath(); g.moveTo(outer, top - 8); g.lineTo(inner, top - 8); g.lineTo(inner, top + P.slant * eh); g.lineTo(outer, top); g.closePath(); g.fill();
-        }
-        g.shadowBlur = W * .03;
-      }
-      if (P.arc > .01) {
-        g.globalAlpha = P.arc; g.lineWidth = ew * .2; g.lineCap = 'round';
-        g.beginPath(); g.arc(cx, cy + ew * .25, ew * .42, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
-      }
-      /* eyebrows: hop on beats when calm, right one goes up when curious */
-      g.globalAlpha = 1; g.lineWidth = W * .07; g.lineCap = 'round';
-      const hop = bounce * .6, eyeTop = cy - Math.max(eh, H * .12) / 2;
-      const by = P.by + hop + (dir === -1 ? P.bs * .55 : 0) + (S.mood === 'dizzy' ? Math.sin(now / 200 + dir) * .3 : 0);
-      brow(g, cx, eyeTop, ew, H, dir, by, P.bt, P.ba);
+      g.globalAlpha = 1; g.strokeStyle = col; g.lineWidth = W * .042; g.lineCap = 'round';
+      const by = P.by + bounce * .6 + lip.open * .25 + (dir === -1 ? P.bs * .7 + (gag === 'side' ? 1 : 0) : 0) + (S.mood === 'dizzy' ? Math.sin(now / 200 + dir) * .3 : 0);
+      brow(g, cx, cy - ew * .57 * Math.min(1, Math.max(P.h, .9)), ew, H, dir, by, gag === 'tears' ? -1 : P.bt, P.ba);
     });
-    if (P.h < .2) { /* sleepy: little floating z's */
-      g.shadowBlur = 0; g.fillStyle = col; g.font = '600 ' + Math.round(H * .07) + 'px system-ui,sans-serif';
-      for (let i = 0; i < 3; i++) {
-        const ph = ((now / 2200) + i / 3) % 1;
-        g.globalAlpha = Math.sin(ph * Math.PI) * .8;
-        g.fillText('z', W * (.8 + ph * .08), H * (.32 - ph * .22));
-      }
+    drawCheeks(g, W, H, Math.max(P.blush, gag === 'hearts' ? 1 : 0));
+    if (S.mood === 'sleepy') { /* little floating z's */
+      g.shadowBlur = 0; g.fillStyle = col; g.font = '600 ' + Math.round(H * .08) + 'px system-ui,sans-serif';
+      for (let i = 0; i < 3; i++) { const ph = ((now / 2600) + i / 3) % 1; g.globalAlpha = Math.sin(ph * Math.PI) * .8; g.fillText('z', W * (.86 + ph * .08), H * (.32 - ph * .22)); }
       g.globalAlpha = 1;
     }
-    g.globalAlpha = 1; g.shadowBlur = W * .02; g.lineWidth = W * .012; g.lineCap = 'round';
-    const mx = W / 2, my = H * .8, mw = W * (.07 + .05 * P.open);
-    if (P.open > .35) {
-      g.fillStyle = 'rgba(0,0,0,.6)'; g.beginPath(); g.ellipse(mx, my, mw * .6, H * .02 + P.open * H * .07, 0, 0, 7); g.fill(); g.stroke();
-    } else {
-      g.beginPath(); g.moveTo(mx - mw, my); g.quadraticCurveTo(mx, my + P.curve * H * .18, mx + mw, my); g.stroke();
-    }
+    g.shadowColor = col; g.shadowBlur = W * .012;
+    drawMouth(g, W, H, now, { curve: gag === 'tears' ? -.6 : P.curve, o: P.o, wob: P.wob, yawn }, P.col);
+    drawProps(g, W, H, now, P.col, L, R, cy, ew);
+    g.restore();
+  }
+  function drawCheeks(g, W, H, amt) { /* amber, soft edged */
+    if (amt < .03) return; g.save(); g.shadowBlur = 0; g.globalAlpha = amt * .75;
+    [.135, .865].forEach(x => { const X = W * x, Y = H * .8, r = W * .062, gr = g.createRadialGradient(X, Y, 0, X, Y, r); gr.addColorStop(0, 'rgba(255,170,60,.95)'); gr.addColorStop(1, 'rgba(255,170,60,0)'); g.fillStyle = gr; g.beginPath(); g.ellipse(X, Y, r, r * .7, 0, 0, 7); g.fill(); });
     g.restore();
   }
 
@@ -936,64 +1278,40 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     g.closePath();
   }
   function drawVibe(g, W, H, now) {
-    const col = 'rgb(' + P.col.map(Math.round).join(',') + ')';
-    const st = Math.floor(M.n / 6) % 6, beat = M.pulse, dir = M.n % 2 ? 1 : -1;
+    const col = rgb(P.col), st = Math.floor(M.n / 6) % 6, beat = M.pulse, dir = M.n % 2 ? 1 : -1;
     gaze += (dir - gaze) * .25;
-    g.fillStyle = col; g.globalAlpha = beat * .12; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
     g.save();
-    g.translate(W / 2, H * .45); g.rotate(gaze * .04 * (.4 + beat) + Math.sin(now / 700) * .015); g.translate(-W / 2, -H * .45 + beat * H * .03);
-    g.shadowColor = col; g.shadowBlur = W * .03; g.strokeStyle = col; g.fillStyle = col; g.lineCap = 'round'; g.lineJoin = 'round';
-    const ew = W * .2, cy = H * .4, L = W * .3, R = W * .7, k = 1 + beat * .25, eyes = [L, R];
-    if (st === 0) {
-      g.lineWidth = ew * .2;
-      eyes.forEach(cx => { g.beginPath(); g.arc(cx, cy + ew * .25, ew * .42 * k, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); });
-    } else if (st === 1) {
-      g.lineWidth = W * .008;
+    g.translate(W / 2, H * .45); g.rotate(gaze * .05 * (.4 + beat) + Math.sin(now / 700) * .015); g.translate(-W / 2, -H * .45 + beat * H * .035);
+    g.shadowColor = col; g.shadowBlur = W * .025; g.strokeStyle = col; g.fillStyle = col; g.lineCap = 'round'; g.lineJoin = 'round';
+    const ew = W * .275, cy = H * EYE_Y, L = W * EYE_L, R = W * EYE_R, k = 1 + beat * .14, eyes = [L, R];
+    const eye = (cx, i, shape, px) => openEye(g, cx, cy, P.col, { w: ew * k, h: ew * 1.15 * k, dir: i ? -1 : 1, lid: 0, sq: .12, half: 0, pupil: 1.05, px, py: 0, shape });
+    if (st === 0) eyes.forEach(cx => closedEye(g, cx, cy, ew * k, true));
+    else if (st === 1) {
+      g.lineWidth = W * .01;
       eyes.forEach(cx => {
-        const lw = ew * 1.25, lh = ew * .8 * k, x0 = cx - lw / 2, y0 = cy - lh / 2;
+        const lw = ew * 1.3, lh = ew * .84 * k, x0 = cx - lw / 2, y0 = cy - lh / 2;
         g.fillStyle = '#05080d'; rr(g, x0, y0, lw, lh, lh * .35); g.fill(); g.stroke();
         g.save(); rr(g, x0, y0, lw, lh, lh * .35); g.clip(); g.shadowBlur = 0; g.fillStyle = col; g.globalAlpha = .35;
         const gx = x0 + ((now / 500) % 1.8 - .3) * lw;
         g.beginPath(); g.moveTo(gx, y0); g.lineTo(gx + lw * .12, y0); g.lineTo(gx + lw * .12 - lh * .4, y0 + lh); g.lineTo(gx - lh * .4, y0 + lh); g.closePath(); g.fill();
         g.restore();
       });
-      g.beginPath(); g.moveTo(L + ew * .62, cy - ew * .12); g.lineTo(R - ew * .62, cy - ew * .12); g.stroke();
-    } else if (st === 2) {
-      eyes.forEach((cx, i) => { star(g, cx, cy, ew * .55 * k, gaze * .3 + now / 1500 * (i ? -1 : 1)); g.fill(); });
-    } else if (st === 3) {
-      eyes.forEach(cx => {
-        rr(g, cx - ew / 2, cy - ew * .55 * k, ew, ew * 1.1 * k, ew * .5); g.fill();
-        g.save(); g.shadowBlur = 0; g.fillStyle = '#070b12'; g.beginPath(); g.arc(cx + gaze * ew * .22, cy, ew * .2, 0, 7); g.fill(); g.restore();
-        g.lineWidth = ew * .1; g.beginPath(); g.arc(cx, cy - ew * (.65 + beat * .2), ew * .45, Math.PI * 1.2, Math.PI * 1.8); g.stroke();
-      });
-    } else if (st === 4) {
-      const side = Math.floor(M.n / 2) % 2;
-      eyes.forEach((cx, i) => {
-        if (i === side) { g.lineWidth = ew * .2; g.beginPath(); g.arc(cx, cy + ew * .25, ew * .42, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); }
-        else {
-          rr(g, cx - ew / 2, cy - ew * .55 * k, ew, ew * 1.1 * k, ew * .5); g.fill();
-          g.save(); g.shadowBlur = 0; g.fillStyle = '#070b12'; g.beginPath(); g.arc(cx, cy, ew * .22, 0, 7); g.fill();
-          g.fillStyle = '#fff'; g.beginPath(); g.arc(cx - ew * .08, cy - ew * .1, ew * .07, 0, 7); g.fill(); g.restore();
-        }
-      });
-    } else {
-      eyes.forEach((cx, ei) => {
-        const bw = ew / 7;
-        for (let i = 0; i < 5; i++) {
-          const val = (fdata && M.src !== 'none') ? fdata[2 + i * 6 + ei * 3] / 255 : .5 + .5 * Math.sin(now / 180 + i * 1.3 + ei);
-          const h = ew * (.3 + val * 1.2);
-          rr(g, cx - ew / 2 + i * bw * 1.5, cy - h / 2, bw, h, bw / 2); g.fill();
-        }
-      });
-    }
-    if (st !== 1) {
-      g.lineWidth = W * .065; g.lineCap = 'round';
-      eyes.forEach((cx, i) => brow(g, cx, cy - ew * .55, ew, H, i ? -1 : 1, .6 + beat * 1.3, (M.n % 4 === 2 ? (i ? .5 : -.5) : -.15), .6));
-    }
-    const open = clamp(M.loud * 5 + beat * .6, 0, 1), mx = W / 2, my = H * .8, mw = W * .1;
-    g.lineWidth = W * .012; g.fillStyle = col;
-    if (open < .22) { g.beginPath(); g.moveTo(mx - mw, my); g.quadraticCurveTo(mx, my + H * .2, mx + mw, my); g.stroke(); }
-    else { g.fillStyle = 'rgba(0,0,0,.65)'; g.beginPath(); g.ellipse(mx, my, mw * (.6 + .4 * open), H * .02 + open * H * .07, 0, 0, 7); g.fill(); g.stroke(); }
+      g.beginPath(); g.moveTo(L + ew * .65, cy - ew * .14); g.lineTo(R - ew * .65, cy - ew * .14); g.stroke();
+    } else if (st === 2) eyes.forEach((cx, i) => eye(cx, i, 'stars', 0));
+    else if (st === 3) eyes.forEach((cx, i) => eye(cx, i, '', gaze * .8));
+    else if (st === 4) { const side = Math.floor(M.n / 2) % 2; eyes.forEach((cx, i) => i === side ? closedEye(g, cx, cy, ew, true) : eye(cx, i, '', 0)); }
+    else eyes.forEach((cx, ei) => {
+      const bw = ew / 7;
+      for (let i = 0; i < 5; i++) {
+        const val = (fdata && M.src !== 'none') ? fdata[2 + i * 6 + ei * 3] / 255 : .5 + .5 * Math.sin(now / 180 + i * 1.3 + ei), h = ew * (.3 + val);
+        rr(g, cx - ew / 2 + i * bw * 1.5, cy - h / 2, bw, h, bw / 2); g.fill();
+      }
+    });
+    if (st !== 1) { g.lineWidth = W * .042; g.strokeStyle = col; eyes.forEach((cx, i) => brow(g, cx, cy - ew * .59, ew, H, i ? -1 : 1, .2 + beat * 1.1, (M.n % 4 === 2 ? (i ? .5 : -.5) : -.15), .6)); }
+    drawCheeks(g, W, H, .5 + beat * .5);
+    /* he grins to the beat with his mouth shut: it opens only when he speaks */
+    g.shadowBlur = W * .012; drawMouth(g, W, H, now, { curve: .8 + beat * .5, o: 0, wob: 0, yawn: 0 }, P.col);
+    drawProps(g, W, H, now, P.col, L, R, cy, ew);
     g.restore();
   }
 
@@ -1044,19 +1362,22 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
     $('#bassVal').textContent = M.bass.toFixed(2);
     $('#beatVal').textContent = M.beats.length;
     $('#vibeVal').textContent = M.vibe ? 'on' : 'off';
+    const ms = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+    $('#tScore').textContent = smoothScore(); $('#tStreak').textContent = ms(TRIP.streak); $('#tTime').textContent = ms(TRIP.moving);
+    $('#tBrake').textContent = TRIP.brake; $('#tAccel').textContent = TRIP.accel; $('#tTurn').textContent = TRIP.turn; $('#tBump').textContent = TRIP.bump; $('#tPeak').textContent = TRIP.peak.toFixed(2) + ' g';
   }
 
   /* ---------- config snippet ---------- */
   function cfgText() {
     const f = v => v.toFixed(2) + 'f';
     return '// dash_buddy_config.h\n#define G_CALM_THRESHOLD   ' + f(cfg.calm) + '\n#define G_HARD_THRESHOLD   ' + f(cfg.hard) +
-      '\n#define G_TURN_THRESHOLD   ' + f(cfg.turn) + '\n#define REACT_HOLD_MS      ' + HOLD + '\n#define REACT_COOLDOWN_MS  ' + COOL;
+      '\n#define G_TURN_THRESHOLD   ' + f(cfg.turn) + '\n#define G_BUMP_THRESHOLD   ' + f(cfg.bump) + '\n#define G_REARM_RATIO      0.70f' + '\n#define REACT_HOLD_MS      ' + HOLD + '\n#define REACT_COOLDOWN_MS  ' + COOL;
   }
   function bindSlider(id, out, key) {
     const el = $(id), o = $(out);
     el.addEventListener('input', () => { cfg[key] = parseFloat(el.value); o.textContent = cfg[key].toFixed(2) + ' g'; $('#cfgOut').textContent = cfgText(); });
   }
-  $('#sBump').addEventListener('input', e => { cfg.bump = parseFloat(e.target.value); $('#oBump').textContent = cfg.bump.toFixed(2) + ' g'; });
+  $('#sBump').addEventListener('input', e => { cfg.bump = parseFloat(e.target.value); $('#oBump').textContent = cfg.bump.toFixed(2) + ' g'; $('#cfgOut').textContent = cfgText(); });
   $('#sGap').addEventListener('input', e => { cfg.gap = parseFloat(e.target.value); $('#oGap').textContent = cfg.gap + ' s'; });
   bindSlider('#sCalm', '#oCalm', 'calm'); bindSlider('#sHard', '#oHard', 'hard'); bindSlider('#sTurn', '#oTurn', 'turn');
   $('#cfgOut').textContent = cfgText();
@@ -1067,36 +1388,48 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   });
 
   /* ---------- phone sensors ---------- */
-  const phone = { vert: 0, on: false, last: 0, started: 0, warned: false, init: false, base: [0, 0, 0], fwd: 0, lat: 0 };
+  const phone = { vert: 0, on: false, last: 0, started: 0, warned: false, init: false, base: [0, 0, 0], ug: null, fwd: 0, lat: 0, raw: null };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = a => { const n = Math.sqrt(dot(a, a)) || 1; return a.map(x => x / n); };
+  const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function onMotion(e) {
     const a = e.acceleration, ag = e.accelerationIncludingGravity;
-    let v = null;
-    if (a && a.x != null) v = [a.x, a.y, a.z];
-    else if (ag && ag.x != null) {
-      const r = [ag.x, ag.y, ag.z];
-      if (!phone.init) { phone.base = r.slice(); phone.init = true; }
-      for (let i = 0; i < 3; i++) phone.base[i] += (r[i] - phone.base[i]) * .004;
-      v = r.map((x, i) => x - phone.base[i]);
+    const G3 = ag && ag.x != null ? [ag.x, ag.y, ag.z] : null;
+    let v = null, grav = null;
+    if (a && a.x != null) { v = [a.x, a.y, a.z]; if (G3) grav = G3.map((x, i) => x - v[i]); }
+    else if (G3) {
+      if (!phone.init) { phone.base = G3.slice(); phone.init = true; }
+      for (let i = 0; i < 3; i++) phone.base[i] += (G3[i] - phone.base[i]) * .004;
+      v = G3.map((x, i) => x - phone.base[i]); grav = phone.base.slice();
     }
     if (!v) return;
-    phone.last = performance.now();
-    let fwd, lat, vert;
-    const mount = $('#mount').value;
-    if (mount === 'flat') { fwd = v[1]; lat = v[0]; vert = v[2]; }
+    phone.last = performance.now(); phone.raw = v.concat(G3 || [0, 0, 0]);
+    /* which way is up and right if the phone sat perfectly straight in this mount */
+    const mount = $('#mount').value, ang = (screen.orientation && screen.orientation.angle != null) ? screen.orientation.angle : (window.orientation || 0);
+    let up = [0, 1, 0], right = [1, 0, 0];
+    if (mount === 'flat') up = [0, 0, 1];
     else if (mount === 'windshield') {
-      /* landscape, screen facing the seats: screen-out (z) points backward, the long edge runs across the car */
-      const ang = (screen.orientation && screen.orientation.angle != null) ? screen.orientation.angle : (window.orientation || 0);
-      fwd = -v[2];
-      lat = ang === 90 ? -v[1] : (ang === 270 || ang === -90) ? v[1] : v[0];
-      vert = ang === 90 ? v[0] : (ang === 270 || ang === -90) ? -v[0] : v[1];
-    } else { fwd = -v[2]; lat = v[0]; vert = v[1]; }
+      if (ang === 90) { up = [1, 0, 0]; right = [0, -1, 0]; } else if (ang === 270 || ang === -90) { up = [-1, 0, 0]; right = [0, 1, 0]; }
+    }
+    /* A windshield mount always leans, and a leaning phone mixes bumps into braking. Gravity tells us the real
+       "up", so turn the axes to match it. iPhones report every axis with the opposite sign. */
+    if (grav && Math.sqrt(dot(grav, grav)) > 5) {
+      if (!phone.ug) phone.ug = grav.slice();
+      for (let i = 0; i < 3; i++) phone.ug[i] += (grav[i] - phone.ug[i]) * .02;
+      let u = unit(phone.ug);
+      if (IOS && dot(u, up) < 0) { u = u.map(x => -x); v = v.map(x => -x); }
+      if (dot(u, up) > .35) { up = u; const d = dot(right, up); right = unit(right.map((x, i) => x - d * up[i])); }
+    }
+    let fwd = dot(v, cross(up, right)), lat = dot(v, right); const vert = dot(v, up);
     if ($('#flipFB').checked) fwd = -fwd;
     if ($('#flipLR').checked) lat = -lat;
     phone.fwd = fwd / 9.81; phone.lat = lat / 9.81; phone.vert = vert / 9.81;
+    rec.sample();
   }
   function phoneOff(msg) {
     window.removeEventListener('devicemotion', onMotion);
-    phone.on = false; S.tax = 0; S.tay = 0;
+    phone.on = false; S.tax = 0; S.tay = 0; S.tvz = 0; rec.stop();
     $('#phoneBtn').setAttribute('aria-pressed', 'false'); $('#phoneBtn').textContent = 'Use phone sensors';
     if (msg) $('#phoneMsg').textContent = msg;
   }
@@ -1109,10 +1442,132 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       }
     } catch (err) { $('#phoneMsg').textContent = 'Could not ask for motion permission here.'; return; }
     window.addEventListener('devicemotion', onMotion);
-    phone.on = true; phone.last = 0; phone.warned = false; phone.started = performance.now(); S.scen = null;
+    replay.stop(); phone.on = true; phone.last = 0; phone.warned = false; phone.ug = null; rec.start(); phone.started = performance.now(); S.scen = null;
     $('#phoneBtn').setAttribute('aria-pressed', 'true'); $('#phoneBtn').textContent = 'Phone sensors on';
-    $('#phoneMsg').textContent = 'Listening. Shake the phone gently to test, then mount it and drive.';
+    $('#phoneMsg').textContent = 'Listening. Shake the phone gently to test, then mount it and drive. A tilted mount is levelled out by itself.';
   });
+
+  /* ---------- drive recorder and replay ----------
+     Up to 25 samples a second go to this phone's own storage, saved every 5 s so a locked phone loses little. */
+  const dbReady = new Promise(res => {
+    try {
+      const q = indexedDB.open('dashBuddyDrives', 1);
+      q.onupgradeneeded = () => { q.result.createObjectStore('drives', { keyPath: 'id' }); q.result.createObjectStore('parts', { autoIncrement: true }).createIndex('drive', 'drive'); };
+      q.onsuccess = () => res(q.result); q.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+  async function dbDo(store, mode, fn) {
+    const db = await dbReady; if (!db) return null;
+    return new Promise(res => { const tx = db.transaction(store, mode), r = fn(tx.objectStore(store)); tx.oncomplete = () => res(r && r.result); tx.onerror = tx.onabort = () => res(null); });
+  }
+  const CSV_HEAD = 't_ms,fwd_g,lat_g,vert_g,mood,talking,bass,loud,event,ax,ay,az,agx,agy,agz\n', KEEP_DRIVES = 8;
+  const rec = {
+    id: 0, t0: 0, last: 0, buf: [], n: 0, ev: '', timer: 0,
+    async start() {
+      if (!$('#recChk').checked || this.id) return;
+      this.id = Date.now(); this.t0 = performance.now(); this.last = 0; this.buf = []; this.n = 0; this.ev = '';
+      this.timer = setInterval(() => this.flush(), 5000); $('#recMsg').textContent = 'Recording.';
+    },
+    event(k) { if (this.id) this.ev += (this.ev ? '|' : '') + k; },
+    sample() {
+      if (!this.id) return; const t = performance.now() - this.t0; if (t - this.last < 38) return; this.last = t; this.n++;
+      const f = (x, d = 3) => (+x || 0).toFixed(d);
+      this.buf.push([Math.round(t), f(phone.fwd), f(phone.lat), f(phone.vert), S.mood, isTalking() ? 1 : 0, f(M.bass, 2), f(M.loud, 2), this.ev, ...phone.raw.map(x => f(x, 2))].join(',')); this.ev = '';
+    },
+    async flush() {
+      if (!this.id || !this.buf.length) return; const id = this.id, csv = this.buf.join('\n') + '\n', ms = this.last; this.buf = [];
+      const ok = await dbDo('parts', 'readwrite', s => s.add({ drive: id, csv }));
+      await dbDo('drives', 'readwrite', s => s.put({ id, ms, n: this.n, mount: $('#mount').value, cfg: { ...cfg } }));
+      if (ok == null) $('#recMsg').textContent = 'This browser will not let me save drives.';
+    },
+    async stop() {
+      if (!this.id) return; clearInterval(this.timer); await this.flush(); this.id = 0; $('#recMsg').textContent = 'Drive saved.';
+      const all = (await dbDo('drives', 'readonly', s => s.getAll())) || []; all.sort((a, b) => b.id - a.id);
+      for (const d of all.slice(KEEP_DRIVES)) await dropDrive(d.id);
+      listDrives();
+    }
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') rec.flush(); });
+  $('#recChk').addEventListener('change', () => { if (!$('#recChk').checked) rec.stop(); else if (phone.on) rec.start(); });
+  async function dropDrive(id) {
+    await dbDo('drives', 'readwrite', s => s.delete(id));
+    await dbDo('parts', 'readwrite', s => { const q = s.index('drive').openCursor(IDBKeyRange.only(id)); q.onsuccess = () => { const c = q.result; if (c) { c.delete(); c.continue(); } }; });
+  }
+  let opened = null; /* a drive opened from a file */
+  const driveName = id => 'dash-buddy-drive-' + new Date(+id - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv';
+  async function listDrives() {
+    const all = (await dbDo('drives', 'readonly', s => s.getAll())) || [], sel = $('#driveSel'), was = sel.value; all.sort((a, b) => b.id - a.id); sel.textContent = '';
+    if (opened) sel.append(new Option('File: ' + opened.name, 'file'));
+    for (const d of all) sel.append(new Option(new Date(d.id).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ', ' + Math.max(1, Math.round(d.ms / 60000)) + ' min', d.id));
+    if (!sel.options.length) sel.append(new Option('No saved drives yet', ''));
+    if ([...sel.options].some(o => o.value === was)) sel.value = was;
+  }
+  async function driveText() {
+    const v = $('#driveSel').value; if (!v) { $('#driveMsg').textContent = 'No drive to use yet. Turn on the phone sensors and drive, or open a drive file.'; return null; }
+    if (v === 'file') return opened.text;
+    const parts = (await dbDo('parts', 'readonly', s => s.index('drive').getAll(+v))) || [];
+    return CSV_HEAD + parts.map(p => p.csv).join('');
+  }
+  function parseDrive(text) {
+    const rows = text.trim().split(/\r?\n/), head = rows[0].split(','), c = n => head.indexOf(n), [t, f, l, v, e] = ['t_ms', 'fwd_g', 'lat_g', 'vert_g', 'event'].map(c);
+    if (t < 0 || f < 0 || l < 0 || v < 0) return null;
+    const out = []; for (let i = 1; i < rows.length; i++) { const r = rows[i].split(','), q = [+r[t], +r[f], +r[l], +r[v]]; if (q.every(Number.isFinite)) out.push([...q, e >= 0 ? r[e] || '' : '']); }
+    return out.length > 1 ? out : null;
+  }
+  const replay = {
+    on: false, d: null, t0: 0, i: 0,
+    start(d) { if (phone.on) phoneOff('Phone sensors off while a drive replays.'); S.scen = null; this.d = d; this.i = 0; this.t0 = performance.now() - d[0][0]; this.on = true; $('#driveReplay').setAttribute('aria-pressed', 'true'); $('#driveReplay').textContent = 'Stop replay'; },
+    stop() { if (!this.on) return; this.on = false; S.tax = S.tay = S.tvz = 0; $('#driveReplay').setAttribute('aria-pressed', 'false'); $('#driveReplay').textContent = 'Replay'; },
+    feed(now) {
+      const t = now - this.t0, d = this.d; while (this.i < d.length - 1 && d[this.i + 1][0] <= t) this.i++;
+      const r = d[this.i]; S.tax = clamp(r[1], -1, 1); S.tay = clamp(r[2], -1, 1); S.tvz = clamp(r[3], -1.5, 1.5);
+      if (this.i >= d.length - 1) { this.stop(); $('#driveMsg').textContent = 'Replay finished.'; }
+      else if (frameN % 20 === 0) $('#driveMsg').textContent = 'Replaying, ' + Math.floor(t / 60000) + ':' + String(Math.floor(t / 1000) % 60).padStart(2, '0') + ' in.';
+    },
+    next() { /* jump to 2 s before the next recorded event */
+      const t = performance.now() - this.t0 + 2500, k = this.d.findIndex(r => r[4] && r[0] > t); if (k < 0) { $('#driveMsg').textContent = 'No more events in this drive.'; return; }
+      this.t0 = performance.now() - (this.d[k][0] - 2000); this.i = 0;
+    }
+  };
+  /* Suggest limits from a real drive: the lowest limit that would have made him react about once every 3 minutes. */
+  function suggest(d) {
+    const mins = Math.max(1, (d[d.length - 1][0] - d[0][0]) / 60000), allow = Math.max(1, Math.round(mins / 3));
+    const n = Math.floor((d[d.length - 1][0] - d[0][0]) / STEP), lon = new Float32Array(n), lat = new Float32Array(n), jolt = new Float32Array(n), mag = new Float32Array(n);
+    let i = 0, x = 0, y = 0, z = 0, base = 0;
+    for (let k = 0; k < n; k++) { /* the same smoothing the live loop does */
+      const t = d[0][0] + k * STEP; while (i < d.length - 1 && d[i + 1][0] <= t) i++;
+      x += (d[i][1] - x) * .22; y += (d[i][2] - y) * .22; z += (d[i][3] - z) * .4; base += (z - base) * .06;
+      lon[k] = Math.abs(x); lat[k] = Math.abs(y); jolt[k] = Math.abs(z - base); mag[k] = Math.hypot(x, y);
+    }
+    const count = (a, lim) => { let c = 0, free = 0, arm = true; for (let k = 0; k < n; k++) { if (a[k] < lim * .7) arm = true; if (a[k] > lim && arm && k > free) { c++; arm = false; free = k + 156; } } return c; };
+    const pick = (a, lo, hi) => { for (let v = lo; v < hi; v += .01) if (count(a, v) <= allow) return +v.toFixed(2); return hi; };
+    const sorted = Array.from(mag).sort((p, q) => p - q);
+    const s = { sHard: pick(lon, .24, .6), sTurn: pick(lat, .24, .6), sBump: pick(jolt, .3, .9) };
+    s.sCalm = +clamp(sorted[Math.floor(n * .85)], .05, Math.min(s.sHard, s.sTurn) * .6).toFixed(2);
+    return { s, mins, now: { hard: count(lon, cfg.hard), turn: count(lat, cfg.turn), bump: count(jolt, cfg.bump) } };
+  }
+  const withDrive = fn => async () => { const t = await driveText(); if (!t) return; const d = parseDrive(t); if (!d) { $('#driveMsg').textContent = 'That file is not a Dash Buddy drive.'; return; } fn(d, t); };
+  $('#driveReplay').addEventListener('click', () => { if (replay.on) { replay.stop(); return; } withDrive(d => replay.start(d))(); });
+  $('#driveNext').addEventListener('click', () => { if (replay.on) replay.next(); else withDrive(d => { replay.start(d); replay.next(); })(); });
+  $('#driveTune').addEventListener('click', withDrive(d => {
+    if (d[d.length - 1][0] - d[0][0] < 300000) { $('#driveMsg').textContent = 'That drive is under 5 minutes, too short to judge your roads. Your settings are unchanged.'; return; }
+    const r = suggest(d); for (const [id, v] of Object.entries(r.s)) { const el = $('#' + id); el.value = v; el.dispatchEvent(new Event('input')); }
+    $('#driveMsg').textContent = 'With your old settings this ' + Math.round(r.mins) + ' minute drive gives ' + r.now.hard + ' brake or launch, ' + r.now.turn + ' turn and ' + r.now.bump + ' bump reactions. New settings are on the sliders, aimed at about one of each every 3 minutes. Replay the drive to check them.';
+  }));
+  $('#driveSend').addEventListener('click', async () => {
+    const v = $('#driveSel').value, text = await driveText(); if (!text) return; const name = v === 'file' ? opened.name : driveName(v), file = new File([text], name, { type: 'text/csv' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
+  let delArmed = 0;
+  $('#driveDel').addEventListener('click', async () => {
+    const v = $('#driveSel').value; if (!v) return;
+    if (performance.now() - delArmed > 4000) { delArmed = performance.now(); $('#driveMsg').textContent = 'Press Delete again to remove this drive for good.'; return; }
+    delArmed = 0; if (v === 'file') opened = null; else await dropDrive(+v); $('#driveMsg').textContent = 'Deleted.'; listDrives();
+  });
+  $('#driveFile').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; opened = { name: f.name, text: await f.text() }; e.target.value = ''; await listDrives(); $('#driveSel').value = 'file'; $('#driveMsg').textContent = parseDrive(opened.text) ? 'Drive opened. Press Replay.' : 'That file is not a Dash Buddy drive.'; });
+  $('#tReset').addEventListener('click', () => { for (const k in TRIP) TRIP[k] = typeof TRIP[k] === 'boolean' ? false : 0; });
+  listDrives();
 
   /* ---------- full-screen face ---------- */
   let wakeLock = null, fsOn = false, hintT = 0;
@@ -1138,18 +1593,31 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   $('#fsBtn').addEventListener('click', enterFs);
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsOn) exitFs(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') exitFs(); });
-  let lastTap = 0, pressT = 0;
-  faceC.addEventListener('pointerdown', () => {
-    if (!fsOn) return;
+  let lastTap = 0, pressT = 0, stroke = 0, strokeAt = null, lastBoop = 0;
+  /* one tap is a boop, stroking him is a cuddle, double-tap or long-press leaves full screen */
+  function boop() {
     const now = performance.now();
+    if (now - lastBoop < 2500 || (now < S.until && (S.mood === 'scared' || S.mood === 'angry'))) return;
+    lastBoop = now; squash = 1; cheer('boop', now);
+  }
+  faceC.addEventListener('pointerdown', e => {
+    const now = performance.now(); stroke = 0; strokeAt = [e.clientX, e.clientY];
+    if (!fsOn) return;
     if (now - lastTap < 350) { exitFs(); lastTap = 0; return; }
     lastTap = now;
     pressT = setTimeout(exitFs, 800);
   });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => faceC.addEventListener(ev, () => clearTimeout(pressT)));
+  faceC.addEventListener('pointermove', e => {
+    if (!strokeAt) return;
+    stroke += Math.hypot(e.clientX - strokeAt[0], e.clientY - strokeAt[1]); strokeAt = [e.clientX, e.clientY];
+    if (stroke > 25) clearTimeout(pressT);
+    if (stroke > 260) { stroke = 0; const now = performance.now(); if (now > S.until || S.mood === 'happy') { S.mood = 'happy'; S.after = null; S.until = now + 2200; S.gag = { k: 'hearts', t0: now, until: now + 2200 }; } }
+  });
+  faceC.addEventListener('pointerup', () => { if (strokeAt && stroke < 25 && (!fsOn || lastTap)) boop(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => faceC.addEventListener(ev, () => { clearTimeout(pressT); strokeAt = null; }));
 
   /* ---------- remember settings between visits ---------- */
-  const KEEP = ['#sBump', '#sGap', '#swearChk', '#sassChk', '#langSel', '#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel', '#robotFx'];
+  const KEEP = ['#sBump', '#sGap', '#swearChk', '#sassChk', '#langSel', '#mount', '#flipFB', '#flipLR', '#sCalm', '#sHard', '#sTurn', '#voiceSel', '#beatSel', '#robotFx', '#memeSel', '#borrowChk', '#dimChk', '#capChk', '#roundChk', '#recChk'];
   try {
     const saved = JSON.parse(localStorage.getItem('dashBuddy') || '{}');
     KEEP.forEach(id => {
@@ -1163,9 +1631,15 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
   KEEP.forEach(id => { $(id).addEventListener('change', store); $(id).addEventListener('input', store); });
 
   /* ---------- main loop ---------- */
+  /* motion, mood and lips run at a fixed 60 steps a second, so a 90 or 120 Hz phone behaves the same as a 60 Hz one */
+  const STEP = 1000 / 60; let acc = 0, lastFrame = 0;
   function frame(now) {
+    requestAnimationFrame(frame);
+    acc = Math.min(acc + now - (lastFrame || now - STEP), STEP * 6); lastFrame = now;
+    if (acc < STEP - .5) return;
     CS = getComputedStyle(document.documentElement);
-    if (phone.on) {
+    if (replay.on) replay.feed(now);
+    else if (phone.on) {
       if (phone.last) { S.tax = clamp(phone.fwd, -1, 1); S.tay = clamp(phone.lat, -1, 1); S.tvz = clamp(phone.vert, -1.5, 1.5); }
       else if (!phone.warned && now - phone.started > 2500) {
         phone.warned = true;
@@ -1175,15 +1649,21 @@ body.fs #fsHint{display:block;visibility:visible;position:fixed;left:50%;bottom:
       const sc = SCEN[S.scen.k], t = (now - S.scen.t0) / 1000;
       if (t > sc.dur) { S.scen = null; S.tax = 0; S.tay = 0; S.tvz = 0; } else { const v = sc.f(t); S.tax = v[0]; S.tay = v[1]; S.tvz = v[2] || 0; }
     }
-    S.ax += (S.tax - S.ax) * .22; S.ay += (S.tay - S.ay) * .22; S.vz += (S.tvz - S.vz) * .4;
-    analyse(now); think(now); drawFace(now); drawPad();
-    if (frameN % 2 === 0) { HIST.push([S.ax, S.ay]); if (HIST.length > HN) HIST.shift(); }
-    drawStrip();
-    if (frameN % 5 === 0) readouts();
-    frameN++;
-    requestAnimationFrame(frame);
+    while (acc >= STEP - .5) {
+      acc -= STEP;
+      S.ax += (S.tax - S.ax) * .22; S.ay += (S.tay - S.ay) * .22; S.vz += (S.tvz - S.vz) * .4;
+      analyse(now); think(now); stepLips(now); stepFace(now);
+      if (frameN % 2 === 0) { HIST.push([S.ax, S.ay]); if (HIST.length > HN) HIST.shift(); }
+      frameN++;
+    }
+    drawFace(now);
+    if (!fsOn) { drawPad(); drawStrip(); if (now - lastRead > 80) { lastRead = now; readouts(); } } /* hidden in full screen: save the battery */
   }
+  let lastRead = 0;
+  /* for tests and for poking at him from the browser console */
+  window.DashBuddy = { S, M, TRIP, Voice, lip, lipTrack, replay, rec, phone, onMotion, say, isTalking, voiceBufs, MEME, get memes() { return memeSlots; } };
   requestAnimationFrame(frame);
+  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
 </body></html>
